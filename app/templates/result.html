@@ -1,0 +1,101 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Report Submitted | PhishGuard</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f6fb;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            color: #172033;
+        }
+
+        .result-card {
+            background: white;
+            width: 100%;
+            max-width: 550px;
+            padding: 40px;
+            border-radius: 16px;
+            box-shadow: 0 5px 25px rgba(0,0,0,0.05);
+        }
+
+        .success-icon {
+            font-size: 40px;
+            margin-bottom: 15px;
+        }
+
+        h1 {
+            font-size: 25px;
+        }
+
+        p {
+            color: #64748b;
+            line-height: 1.6;
+            font-size: 14px;
+        }
+
+        .report-details {
+            background: #f4f6fb;
+            padding: 18px;
+            border-radius: 10px;
+            margin-top: 25px;
+            overflow-wrap: anywhere;
+        }
+
+        .report-details p {
+            color: #172033;
+        }
+
+        a {
+            display: inline-block;
+            margin-top: 25px;
+            background: #2563eb;
+            color: white;
+            text-decoration: none;
+            padding: 13px 20px;
+            border-radius: 8px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="result-card">
+
+        <div class="success-icon">✓</div>
+
+        <h1>Report Received!</h1>
+
+        <p>
+            Your submission has been received by the PhishGuard application.
+            It has not yet been saved as a permanent incident.
+        </p>
+
+        <div class="report-details">
+    <p><strong>Title:</strong> {{ title }}</p>
+
+    <p><strong>Type:</strong> {{ report_type }}</p>
+
+    <p>
+        <strong>Submitted content:</strong><br>
+        {{ content }}
+    </p>
+
+    <p><strong>Incident ID:</strong> #{{ incident_id }}</p>
+    <p><strong>Status:</strong> {{ status }}</p>
+</div>
+        <a href="/">Back to Dashboard</a>
+
+    </div>
+
+</body>
+</html>

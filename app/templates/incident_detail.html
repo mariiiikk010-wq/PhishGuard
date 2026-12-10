@@ -1,0 +1,119 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Incident Details - PhishGuard</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f6f9;
+            margin: 0;
+            padding: 40px;
+            color: #222;
+        }
+
+        .container {
+            max-width: 750px;
+            margin: auto;
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 3px 12px rgba(0,0,0,0.08);
+        }
+
+        h1 {
+            margin-top: 0;
+        }
+
+        .detail {
+            margin: 18px 0;
+            padding-bottom: 12px;
+            border-bottom: 1px solid #eee;
+        }
+
+        .label {
+            font-weight: bold;
+            color: #555;
+        }
+
+        .content {
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            background: #f7f8fa;
+            padding: 15px;
+            border-radius: 8px;
+        }
+
+        select, button {
+            padding: 10px;
+            margin-top: 10px;
+            border-radius: 6px;
+        }
+
+        button {
+            background: #263b80;
+            color: white;
+            border: none;
+            cursor: pointer;
+        }
+
+        a {
+            display: inline-block;
+            margin-top: 20px;
+            color: #263b80;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <h1>Incident #{{ incident.id }}</h1>
+
+        <div class="detail">
+            <span class="label">Title:</span>
+            {{ incident.title }}
+        </div>
+
+        <div class="detail">
+            <span class="label">Type:</span>
+            {{ incident.report_type }}
+        </div>
+
+        <div class="detail">
+            <span class="label">Status:</span>
+            {{ incident.status }}
+        </div>
+
+        <div class="detail">
+            <span class="label">Risk level:</span>
+            {{ incident.risk_level }}
+        </div>
+
+        <div class="detail">
+            <span class="label">Submitted content:</span>
+            <div class="content">{{ incident.content }}</div>
+        </div>
+
+        <h2>Update status</h2>
+
+        <form method="POST"
+              action="/incidents/{{ incident.id }}/status">
+
+            <select name="new_status" required>
+                <option value="New">New</option>
+                <option value="Under Review">Under Review</option>
+                <option value="Resolved">Resolved</option>
+            </select>
+
+            <br>
+
+            <button type="submit">Update Status</button>
+        </form>
+
+        <a href="/reports">← Back to My Reports</a>
+    </div>
+</body>
+</html>
