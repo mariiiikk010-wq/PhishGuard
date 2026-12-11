@@ -1,20 +1,22 @@
 
 from fastapi import FastAPI, Request, Form, Depends
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
+
+from app.database.database import Base, engine, get_db
+from app.models.incident import Incident
+from app.models.comment import IncidentComment
+from app.models.audit_log import AuditLog
 from app.services.incident_service import (
     get_all_incidents,
     get_incident_by_id,
     update_incident_status
 )
-from fastapi.responses import RedirectResponse
 
-from app.database.database import Base, engine, get_db
-from app.models.incident import Incident
+from app.patterns.incident_observer import publish_incident_event
 
 
-# Create database tables
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title="PhishGuard")
@@ -63,6 +65,13 @@ async def submit_report(
     db.commit()
     db.refresh(new_incident)
 
+    publish_incident_event(
+        db,
+        new_incident.id,
+        "Incident Created",
+        "A new incident was submitted."
+    )
+
     return templates.TemplateResponse(
         request=request,
         name="result.html",
@@ -74,6 +83,8 @@ async def submit_report(
             "status": new_incident.status
         }
     )
+
+
 @app.get("/reports", response_class=HTMLResponse)
 async def view_reports(
     request: Request,
@@ -102,10 +113,74 @@ async def view_incident(
             status_code=404
         )
 
+    comments = (
+        db.query(IncidentComment)
+        .filter(IncidentComment.incident_id == incident_id)
+        .order_by(IncidentComment.created_at.desc())
+        .all()
+    )
+
+    audit_logs = (
+        db.query(AuditLog)
+        .filter(AuditLog.incident_id == incident_id)
+        .order_by(AuditLog.created_at.desc())
+        .all()
+    )
+
     return templates.TemplateResponse(
         request=request,
         name="incident_detail.html",
-        context={"incident": incident}
+        context={
+            "incident": incident,
+            "comments": comments,
+            "audit_logs": audit_logs
+        }
+    )
+
+
+@app.post("/incidents/{incident_id}/comments")
+async def add_incident_comment(
+    incident_id: int,
+    author: str = Form(...),
+    content: str = Form(...),
+    db: Session = Depends(get_db)
+):
+    incident = get_incident_by_id(db, incident_id)
+
+    if incident is None:
+        return HTMLResponse(
+            content="Incident not found",
+            status_code=404
+        )
+
+    author = author.strip()
+    content = content.strip()
+
+    if not author or not content:
+        return HTMLResponse(
+            content="Author and comment cannot be empty.",
+            status_code=400
+        )
+
+    comment = IncidentComment(
+        incident_id=incident_id,
+        author=author,
+        content=content
+    )
+
+    db.add(comment)
+    db.commit()
+
+    publish_incident_event(
+        db,
+        incident_id,
+        "Comment Added",
+        f"A comment was added by {author}."
+    )
+
+    return RedirectResponse(
+        url=f"/incidents/{incident_id}",
+        status_code=303
     )
 
 
@@ -115,6 +190,16 @@ async def change_incident_status(
     new_status: str = Form(...),
     db: Session = Depends(get_db)
 ):
+    existing_incident = get_incident_by_id(db, incident_id)
+
+    if existing_incident is None:
+        return HTMLResponse(
+            content="Incident not found",
+            status_code=404
+        )
+
+    old_status = existing_incident.status
+
     try:
         incident = update_incident_status(
             db,
@@ -133,10 +218,19 @@ async def change_incident_status(
             status_code=404
         )
 
+    publish_incident_event(
+        db,
+        incident_id,
+        "Status Changed",
+        f"Status changed from {old_status} to {new_status}."
+    )
+
     return RedirectResponse(
         url=f"/incidents/{incident_id}",
         status_code=303
     )
+
+
 @app.get("/health")
 async def health_check():
     return {"status": "healthy"}
