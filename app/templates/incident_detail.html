@@ -1,0 +1,223 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Incident Details - PhishGuard</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f6f9;
+            margin: 0;
+            padding: 40px;
+            color: #222;
+        }
+
+        .container {
+            max-width: 750px;
+            margin: auto;
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 3px 12px rgba(0,0,0,0.08);
+        }
+
+        h1 {
+            margin-top: 0;
+        }
+
+        .detail {
+            margin: 18px 0;
+            padding-bottom: 12px;
+            border-bottom: 1px solid #eee;
+        }
+
+        .label {
+            font-weight: bold;
+            color: #555;
+        }
+
+        .content {
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            background: #f7f8fa;
+            padding: 15px;
+            border-radius: 8px;
+        }
+
+        select, button, input, textarea {
+            padding: 10px;
+            margin-top: 10px;
+            border-radius: 6px;
+            box-sizing: border-box;
+        }
+
+        input, textarea {
+            width: 100%;
+            border: 1px solid #ccc;
+        }
+
+        textarea {
+            min-height: 100px;
+            resize: vertical;
+        }
+
+        button {
+            background: #263b80;
+            color: white;
+            border: none;
+            cursor: pointer;
+        }
+
+        .comment, .activity {
+            background: #f7f8fa;
+            padding: 15px;
+            border-radius: 8px;
+            margin: 12px 0;
+        }
+
+        .meta {
+            color: #666;
+            font-size: 13px;
+            margin-bottom: 8px;
+        }
+
+        .comment-content, .activity-content {
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+
+        a {
+            display: inline-block;
+            margin-top: 20px;
+            color: #263b80;
+        }
+
+        hr {
+            border: 0;
+            border-top: 1px solid #eee;
+            margin: 30px 0;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+
+        <h1>Incident #{{ incident.id }}</h1>
+
+        <div class="detail">
+            <span class="label">Title:</span>
+            {{ incident.title }}
+        </div>
+
+        <div class="detail">
+            <span class="label">Type:</span>
+            {{ incident.report_type }}
+        </div>
+
+        <div class="detail">
+            <span class="label">Status:</span>
+            {{ incident.status }}
+        </div>
+
+        <div class="detail">
+            <span class="label">Risk level:</span>
+            {{ incident.risk_level }}
+        </div>
+
+        <div class="detail">
+            <span class="label">Submitted content:</span>
+            <div class="content">{{ incident.content }}</div>
+        </div>
+
+        <h2>Update Status</h2>
+
+        <form method="POST"
+              action="/incidents/{{ incident.id }}/status">
+
+            <select name="new_status" required>
+                <option value="New">New</option>
+                <option value="Under Review">Under Review</option>
+                <option value="Resolved">Resolved</option>
+            </select>
+
+            <br>
+            <button type="submit">Update Status</button>
+        </form>
+
+        <hr>
+
+        <h2>Analyst Comments</h2>
+
+        <form method="POST"
+              action="/incidents/{{ incident.id }}/comments">
+
+            <label for="author">Analyst name</label>
+            <input
+                type="text"
+                id="author"
+                name="author"
+                maxlength="100"
+                placeholder="Enter your name"
+                required
+            >
+
+            <label for="content">Comment</label>
+            <textarea
+                id="content"
+                name="content"
+                placeholder="Write an investigation note..."
+                required
+            ></textarea>
+
+            <button type="submit">Add Comment</button>
+        </form>
+
+        <h3>Comment History</h3>
+
+        {% if comments %}
+            {% for comment in comments %}
+                <div class="comment">
+                    <div class="meta">
+                        <strong>{{ comment.author }}</strong>
+                        |
+                        {{ comment.created_at.strftime("%Y-%m-%d %H:%M") }}
+                    </div>
+
+                    <div class="comment-content">{{ comment.content }}</div>
+                </div>
+            {% endfor %}
+        {% else %}
+            <p>No comments yet.</p>
+        {% endif %}
+
+        <hr>
+
+        <h2>Activity History</h2>
+
+        {% if audit_logs %}
+            {% for log in audit_logs %}
+                <div class="activity">
+                    <div class="meta">
+                        <strong>{{ log.action }}</strong>
+                        |
+                        {{ log.created_at.strftime("%Y-%m-%d %H:%M") }}
+                    </div>
+
+                    <div class="activity-content">
+                        {{ log.details }}
+                    </div>
+                </div>
+            {% endfor %}
+        {% else %}
+            <p>No activity recorded yet.</p>
+        {% endif %}
+
+        <a href="/reports">← Back to My Reports</a>
+
+    </div>
+</body>
+</html>

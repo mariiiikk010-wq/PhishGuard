@@ -1,0 +1,26 @@
+sequenceDiagram
+autonumber
+actor User
+participant Browser
+participant Main as FastAPI /report
+participant Factory as get_analyzer_creator()
+participant Creator as Concrete Creator
+participant Decorator as AuditDecorator
+participant Analyzer as EmailAnalyzer or UrlAnalyzer
+participant Template as result.html
+
+User->>Browser: Submit report type and content
+Browser->>Main: POST /report
+Main->>Factory: get_analyzer_creator(report_type)
+Factory-->>Main: EmailAnalyzerCreator or UrlAnalyzerCreator
+Main->>Creator: create_analyzer()
+Creator-->>Main: Concrete analyzer
+Main->>Decorator: AuditDecorator(analyzer)
+Main->>Decorator: analyze(content)
+Decorator->>Analyzer: analyze(content)
+Analyzer-->>Decorator: AnalysisResult(score, level, reasons)
+Decorator->>Decorator: Log analyzer, score, level, elapsed time
+Decorator-->>Main: AnalysisResult
+Main->>Template: Render score, level, reasons
+Template-->>Browser: Result page
+Browser-->>User: Display risk assessment

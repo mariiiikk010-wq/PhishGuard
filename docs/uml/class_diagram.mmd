@@ -1,0 +1,51 @@
+classDiagram
+direction LR
+
+class AnalysisResult {
+  +int score
+  +str level
+  +list~str~ reasons
+}
+
+class BaseAnalyzer {
+  <<abstract>>
+  +analyze(content: str) AnalysisResult
+}
+
+class EmailAnalyzer {
+  +analyze(content: str) AnalysisResult
+}
+
+class UrlAnalyzer {
+  +analyze(content: str) AnalysisResult
+}
+
+class AnalyzerCreator {
+  <<abstract>>
+  +create_analyzer() BaseAnalyzer
+}
+
+class EmailAnalyzerCreator {
+  +create_analyzer() BaseAnalyzer
+}
+
+class UrlAnalyzerCreator {
+  +create_analyzer() BaseAnalyzer
+}
+
+class AuditDecorator {
+  -BaseAnalyzer _analyzer
+  +analyze(content: str) AnalysisResult
+}
+
+BaseAnalyzer <|.. EmailAnalyzer
+BaseAnalyzer <|.. UrlAnalyzer
+BaseAnalyzer <|.. AuditDecorator
+AnalyzerCreator <|-- EmailAnalyzerCreator
+AnalyzerCreator <|-- UrlAnalyzerCreator
+AuditDecorator o--> BaseAnalyzer : wraps
+EmailAnalyzer ..> AnalysisResult : returns
+UrlAnalyzer ..> AnalysisResult : returns
+AuditDecorator ..> AnalysisResult : returns
+EmailAnalyzerCreator ..> EmailAnalyzer : creates
+UrlAnalyzerCreator ..> UrlAnalyzer : creates
