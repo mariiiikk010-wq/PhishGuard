@@ -1,5 +1,4 @@
 
-
 from fastapi import FastAPI, Request, Form, Depends
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
@@ -56,6 +55,19 @@ async def submit_report(
             status_code=400
         )
 
+    # Server-side length validation
+    if len(title) > 100:
+        return HTMLResponse(
+            content="Title must not exceed 100 characters.",
+            status_code=400
+        )
+
+    if len(content) > 10000:
+        return HTMLResponse(
+            content="Content must not exceed 10000 characters.",
+            status_code=400
+        )
+
     if report_type not in ["email", "url"]:
         return HTMLResponse(
             content="Invalid report type.",
@@ -72,11 +84,12 @@ async def submit_report(
     # Analyze submitted email or URL
     analysis_result = audited_analyzer.analyze(content)
 
-    # Create incident
+    # Create incident and save analysis risk level
     new_incident = Incident(
         title=title,
         report_type=report_type,
-        content=content
+        content=content,
+        risk_level=analysis_result.level
     )
 
     db.add(new_incident)
@@ -258,4 +271,3 @@ async def change_incident_status(
 @app.get("/health")
 async def health_check():
     return {"status": "healthy"}
-
