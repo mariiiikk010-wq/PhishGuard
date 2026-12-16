@@ -77,3 +77,25 @@ def test_decorator_logs_and_reraises_exception(caplog):
         decorator.analyze("test content")
 
     assert "Analysis failed" in caplog.text
+
+
+
+
+
+def test_decorator_preserves_analysis_result():
+    expected_result = Mock(
+        score=85,
+        level="Critical",
+        reasons=["Suspicious link"]
+    )
+
+    analyzer = Mock()
+    analyzer.analyze.return_value = expected_result
+
+    decorator = AuditDecorator(analyzer)
+    result = decorator.analyze("test content")
+
+    assert result is expected_result
+    assert result.score == 85
+    assert result.level == "Critical"
+    assert result.reasons == ["Suspicious link"]
