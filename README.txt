@@ -1,8 +1,10 @@
-# PhishGuard architecture documents
+PhishGuard documentation
 
-Contents:
-- `docs/architecture.md` — architecture overview, patterns, SOLID notes, and verification checklist.
-- `docs/uml/class_diagram.mmd` — editable Mermaid UML class diagram.
-- `docs/uml/sequence_diagram.mmd` — editable Mermaid sequence diagram.
+The main project overview and the five implemented design patterns are described in README.md.
 
-The diagrams are Mermaid source (`.mmd`). They are intended to be previewed or rendered with a Mermaid-compatible tool.
+Documentation files:
+- docs/architecture.md — architecture, implemented workflows, design patterns, SOLID principles, and error handling.
+- docs/uml/class_diagram.mmd — Mermaid class diagram.
+- docs/uml/sequence_diagram.mmd — Mermaid sequence diagram.
+
+The Strategy implementation (AnalysisContext) is documented separately because the current /report route does not call it. Factory Method and Decorator are used directly in the report-analysis flow. Observer handles incident events, while State validates incident-status transitions.

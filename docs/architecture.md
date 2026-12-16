@@ -2,255 +2,160 @@
 
 ## 1. Introduction
 
-PhishGuard is a web-based application designed to detect potentially suspicious emails and URLs. The system analyzes submitted content, identifies suspicious indicators, calculates a risk score, and displays the analysis results to the user.
+PhishGuard is a web application for submitting suspicious email content or URLs and receiving a preliminary risk assessment. The application analyzes the submitted content, calculates a score and risk level, and displays the result. It also stores submitted incidents and supports incident review, comments, status changes, and audit records.
 
-The main goal of PhishGuard is to help users recognize possible phishing attempts and understand why a particular email or URL may be dangerous.
+PhishGuard provides a preliminary assessment. It does not open submitted links or download attachments.
 
-This document describes the system architecture, implemented design patterns, and SOLID principles used in the project.
+This document describes the architecture and the design patterns present in the project source code. It distinguishes the analyzer creation and analysis flow from the incident-management flow.
 
 ## 2. System Architecture
 
-PhishGuard follows a modular architecture. Each module has a specific responsibility, which makes the application easier to maintain, test, and extend.
+The application uses FastAPI for HTTP routes, Jinja2 for HTML templates, and SQLAlchemy for database access.
 
-### 2.1 Main Components
+### 2.1 Main components
 
 | Component | Responsibility |
 |---|---|
-| `app/main.py` | Handles FastAPI routes and report processing. |
-| `app/analysis/base.py` | Defines the common analyzer interface and analysis result structure. |
-| `app/analysis/email_analyzer.py` | Analyzes email content for suspicious indicators. |
-| `app/analysis/url_analyzer.py` | Analyzes URLs for potentially dangerous characteristics. |
-| `app/analysis/risk_scorer.py` | Calculates risk levels based on analysis scores. |
-| `app/patterns/analyzer_factory.py` | Creates the appropriate analyzer using Factory Method. |
-| `app/patterns/audit_decorator.py` | Adds logging and execution-time measurement using Decorator. |
-| `app/patterns/incident_observer.py` | Implements event notifications using Observer. |
-| `app/patterns/incident_state.py` | Manages incident status transitions using State. |
-| `templates/result.html` | Displays the analysis result to the user. |
+| `app/main.py` | Defines FastAPI routes, processes submitted reports, renders templates, and publishes incident events. |
+| `app/analysis/base.py` | Defines `AnalysisResult` and the abstract `BaseAnalyzer` interface. |
+| `app/analysis/email_analyzer.py` | Implements email-content analysis in `EmailAnalyzer`. |
+| `app/analysis/url_analyzer.py` | Implements URL analysis in `UrlAnalyzer`. |
+| `app/analysis/risk_scorer.py` | Provides `score_to_level()`, `build_result()`, and `AnalysisContext`. |
+| `app/patterns/analyzer_factory.py` | Implements analyzer creation with `AnalyzerCreator`, concrete creators, and `get_analyzer_creator()`. |
+| `app/patterns/audit_decorator.py` | Implements `AuditDecorator`, which logs analysis completion or failure and measures execution time. |
+| `app/patterns/incident_observer.py` | Implements incident-event publishing and observer notification. |
+| `app/patterns/incident_state.py` | Implements allowed incident-status transitions. |
+| `app/services/incident_service.py` | Retrieves incidents and updates incident status using `IncidentStatus`. |
+| `app/models/incident.py` | Defines the SQLAlchemy `Incident` model. |
+| `app/models/comment.py` | Defines the incident-comment model. |
+| `app/models/audit_log.py` | Defines the audit-log model. |
+| `app/templates/` | Contains the Jinja2 templates used by the routes, including `index.html`, `result.html`, `my_reports.html`, and `incident_detail.html`. |
 
-### 2.2 General Workflow
+### 2.2 Report submission workflow
 
-The application follows this workflow:
+The implemented `/report` route follows this sequence:
 
-1. The user opens the PhishGuard website.
-2. The user submits an email or URL for analysis.
-3. The FastAPI backend receives the submitted report.
-4. The system determines the report type.
-5. The appropriate analyzer is created.
-6. The analyzer checks the submitted content.
-7. The risk score and risk level are calculated.
-8. The analysis result is returned to the backend.
-9. The result page displays the score, risk level, and detected suspicious indicators.
+1. The user submits a report title, report type, and content.
+2. The route validates the title, content, and report type (`email` or `url`).
+3. `get_analyzer_creator(report_type)` selects a concrete creator.
+4. The creator creates an `EmailAnalyzer` or `UrlAnalyzer`.
+5. `AuditDecorator` wraps the created analyzer.
+6. The decorator calls the analyzer's `analyze(content)` method.
+7. The analyzer returns an `AnalysisResult` containing `score`, `level`, and `reasons`.
+8. The route creates and stores an incident.
+9. The route publishes an `Incident Created` event.
+10. The route renders `app/templates/result.html` with the incident and analysis data.
+
+The actual report route uses Factory Method followed by Decorator, which wraps and delegates to the selected concrete analyzer. `AnalysisContext` is implemented separately in `app/analysis/risk_scorer.py`; the current `/report` route does not instantiate or call it.
+
+### 2.3 Incident-management workflow
+
+The application provides routes to view reports, view an incident, add a comment, and change an incident status. When an incident is created, a comment is added, or its status changes, `main.py` calls `publish_incident_event()`. The event manager notifies its registered observers.
+
+Status changes are validated by `IncidentStatus` in `app/patterns/incident_state.py`, which is used by `update_incident_status()` in `app/services/incident_service.py`.
 
 ## 3. Design Patterns
 
-Design patterns are used in PhishGuard to improve code organization, reduce dependencies, and make the application easier to extend.
+The project contains implementations of five design patterns. Strategy is described separately from the report-route chain because the current `/report` implementation does not call `AnalysisContext`.
 
 ### 3.1 Factory Method Pattern
 
-**Purpose**
+**Purpose:** Encapsulate the creation of the analyzer selected for the submitted report type.
 
-The Factory Method pattern is used to create the appropriate analyzer without directly instantiating concrete analyzer classes inside the report-processing logic.
+**Implementation:** `app/patterns/analyzer_factory.py` contains:
 
-**Implementation**
+- `AnalyzerCreator` — abstract creator defining `create_analyzer()`.
+- `EmailAnalyzerCreator` — creates an `EmailAnalyzer`.
+- `UrlAnalyzerCreator` — creates a `UrlAnalyzer`.
+- `get_analyzer_creator(report_type)` — returns the appropriate creator for `email` or `url` and raises `ValueError` for an unsupported type.
 
-The following classes are used:
-
-- `AnalyzerCreator` — abstract creator that defines the `create_analyzer()` method.
-- `EmailAnalyzerCreator` — creates an `EmailAnalyzer` object.
-- `UrlAnalyzerCreator` — creates a `UrlAnalyzer` object.
-- `get_analyzer_creator()` — selects the appropriate creator based on the report type.
-
-**How it works**
-
-When a user submits an email or URL, the application checks the report type. The factory selects the corresponding creator, which creates the required analyzer.
-
-For example:
-- Email reports use `EmailAnalyzerCreator`.
-- URL reports use `UrlAnalyzerCreator`.
-
-**Advantages**
-
-- Separates object creation from business logic.
-- Reduces direct dependencies on concrete analyzer classes.
-- Makes it easier to introduce additional analyzer types.
-- Improves code organization and maintainability.
+**Use in the application:** The `/report` route calls `get_analyzer_creator(report_type)` and then calls `create_analyzer()` on the returned creator.
 
 ### 3.2 Decorator Pattern
 
-**Purpose**
+**Purpose:** Add audit logging and execution-time measurement without changing the concrete analyzer classes.
 
-The Decorator pattern adds additional functionality to an analyzer without modifying its original implementation.
+**Implementation:** `app/patterns/audit_decorator.py` contains `AuditDecorator`, which implements the `BaseAnalyzer` interface and stores the wrapped analyzer in `_analyzer`.
 
-In PhishGuard, `AuditDecorator` adds logging and execution-time measurement to the analysis process.
+**Behavior:** Its `analyze(content)` method delegates to the wrapped analyzer. On success, it logs the analyzer class name, score, risk level, and execution time, then returns the original `AnalysisResult`. If analysis raises an exception, it logs the exception and re-raises it. The submitted raw content is not included in these log messages.
 
-**Implementation**
+**Use in the application:** The `/report` route wraps the analyzer created by Factory Method in `AuditDecorator` before calling `analyze()`.
 
-The main components are:
+### 3.3 Strategy Pattern
 
-- `BaseAnalyzer` — common interface for all analyzers.
-- `AuditDecorator` — wraps an existing analyzer.
-- `analyze()` — executes the original analysis and records information about its execution.
+**Purpose:** Allow an analysis algorithm to be supplied through the common `BaseAnalyzer` interface and changed at runtime.
 
-**How it works**
+**Implementation:** `app/analysis/risk_scorer.py` contains `AnalysisContext`:
 
-1. The application creates an analyzer.
-2. The analyzer is passed to `AuditDecorator`.
-3. The decorator calls the original analyzer.
-4. The analyzer processes the submitted content.
-5. The decorator records the analyzer name, risk score, risk level, and execution time.
-6. The original analysis result is returned.
+- `AnalysisContext` stores a `BaseAnalyzer` instance.
+- `set_analyzer(analyzer)` replaces the stored analyzer.
+- `run(content)` delegates analysis to the currently stored analyzer.
 
-If an exception occurs, the decorator logs the error and raises it again.
+`EmailAnalyzer` and `UrlAnalyzer` implement the `BaseAnalyzer` interface and provide different analysis algorithms.
 
-**Advantages**
+**Integration note:** `AnalysisContext` is present as a Strategy implementation, and the test suite includes `test_strategy_can_be_switched`. However, the current `submit_report()` route in `app/main.py` selects and calls analyzers through Factory Method and Decorator; it does not call `AnalysisContext`. Therefore, the Strategy implementation is documented as a separate reusable mechanism, not as a step in the currently executed `/report` chain.
 
-- Adds logging without changing analyzer classes.
-- Measures execution time.
-- Improves monitoring and debugging.
-- Keeps analysis logic separate from audit functionality.
+### 3.4 Observer Pattern
 
-The decorator records analysis metadata and does not log the submitted raw content.
+**Purpose:** Notify registered components when an incident-related event occurs, without making the route directly perform every event-handling task.
 
-### 3.3 Observer Pattern
+**Implementation:** `app/patterns/incident_observer.py` contains:
 
-**Purpose**
+- `IncidentEvent` — carries the incident ID, action, details, and database session.
+- `Observer` — abstract interface defining `update(event)`.
+- `IncidentEventManager` — registers observers with `attach()`, removes them with `detach()`, and notifies them with `notify()`.
+- `AuditLogObserver` — creates and stores an `AuditLog` record for the event.
+- `NotificationObserver` — writes a notification message to the application log.
+- `incident_events` — the manager with the two observers attached at module initialization.
+- `publish_incident_event()` — creates an event and sends it to the manager.
 
-The Observer pattern allows different components to receive notifications when an incident-related event occurs.
+**Events published by the application:** `main.py` publishes events for incident creation (`Incident Created`), comment addition (`Comment Added`), and status changes (`Status Changed`). The observers receive these events and perform their respective actions.
 
-**Implementation**
+### 3.5 State Pattern
 
-The project includes:
+**Purpose:** Keep incident-status transition rules in state-specific classes.
 
-- `IncidentEventManager` — manages registered observers.
-- `Observer` — defines the observer interface.
-- `AuditLogObserver` — records incident events in the audit log.
-- `NotificationObserver` — handles incident notifications.
-- `incident_events` — provides the incident event manager.
+**Implementation:** `app/patterns/incident_state.py` contains:
 
-**How it works**
+- `IncidentState` — abstract state interface defining `move_to(new_status)`.
+- `NewState` — allows a transition to `Under Review`.
+- `UnderReviewState` — allows transitions to `Resolved` or back to `New`.
+- `ResolvedState` — rejects further status changes.
+- `IncidentStatus` — creates the state object matching the current status and changes it through `change_status(new_status)`.
 
-When an incident event occurs, the event manager notifies all registered observers. Each observer performs its own task.
+**Use in the application:** `update_incident_status()` in `app/services/incident_service.py` creates an `IncidentStatus` from the incident's current status and calls `change_status(new_status)` before saving the new status to the database. Invalid transitions raise `ValueError`.
 
-For example, an audit observer can record an event, while a notification observer can process a notification.
+## 4. Pattern interaction and boundaries
 
-**Advantages**
+The current `/report` execution path is:
 
-- Reduces dependencies between components.
-- Separates event generation from event handling.
-- Makes the system easier to extend.
-- Supports independent event processing.
+`get_analyzer_creator()` → concrete creator's `create_analyzer()` → `AuditDecorator(analyzer)` → `AuditDecorator.analyze(content)` → concrete analyzer's `analyze(content)`.
 
-### 3.4 State Pattern
+The Strategy implementation (`AnalysisContext`) is a separate component in `app/analysis/risk_scorer.py`. It can switch between `BaseAnalyzer` implementations, but it is not currently invoked by `submit_report()`.
 
-**Purpose**
+The incident-management patterns operate in a different part of the application:
 
-The State pattern manages incident statuses and controls how an incident can change its state.
+- Observer handles incident events such as creation, comment addition, and status changes.
+- State validates incident-status transitions.
+- `AuditDecorator` logs the execution of email/URL analysis; it does not record incident lifecycle events.
+- `AuditLogObserver` records incident lifecycle events in the database; it does not wrap or execute email/URL analysis.
 
-**Implementation**
+## 5. SOLID principles reflected in the code
 
-The project includes:
+- **Single Responsibility Principle:** Email and URL analysis, analyzer creation, analysis logging, incident event handling, and status-transition rules are placed in separate classes or modules.
+- **Open/Closed Principle:** New analyzer implementations can implement `BaseAnalyzer`; the factory selection logic would also need an appropriate creator mapping or branch for a new report type.
+- **Liskov Substitution Principle:** `EmailAnalyzer`, `UrlAnalyzer`, and `AuditDecorator` implement `BaseAnalyzer` and can be used where that interface is expected.
+- **Interface Segregation Principle:** `BaseAnalyzer` exposes the focused `analyze(content)` operation.
+- **Dependency Inversion Principle:** `AuditDecorator` and `AnalysisContext` depend on the `BaseAnalyzer` abstraction rather than requiring one concrete analyzer type.
 
-- `IncidentStatus` — manages the current state.
-- `NewState` — represents a newly created incident.
-- `UnderReviewState` — represents an incident being investigated.
-- `ResolvedState` — represents a completed incident.
+## 6. Error handling
 
-**How it works**
+- `get_analyzer_creator()` raises `ValueError` for unsupported report types.
+- The `/report` route validates report type and rejects empty title or content.
+- `UrlAnalyzer` handles malformed URLs and URLs without a readable host by returning an `AnalysisResult`.
+- `AuditDecorator` logs analysis exceptions and re-raises them.
+- `IncidentStatus` rejects unknown initial statuses and invalid transitions.
 
-An incident changes its behavior depending on its current state.
+## 7. Tests
 
-The application uses state classes to manage allowed status transitions. For example, a newly created incident can move to the review stage, while a resolved incident represents a completed investigation.
-
-**Advantages**
-
-- Organizes status-related logic.
-- Keeps transition rules separate from other application logic.
-- Reduces complicated conditional statements.
-- Makes incident management easier to maintain.
-
-## 4. SOLID Principles
-
-The PhishGuard architecture uses object-oriented design principles to improve maintainability and flexibility.
-
-### 4.1 Single Responsibility Principle (SRP)
-
-Each component has a specific responsibility.
-
-For example:
-- `EmailAnalyzer` analyzes email content.
-- `UrlAnalyzer` analyzes URLs.
-- `AuditDecorator` handles analysis logging.
-- `AnalyzerCreator` is responsible for analyzer creation.
-
-### 4.2 Open/Closed Principle (OCP)
-
-The system can be extended with new analyzer implementations without changing the existing analyzer interface.
-
-For example, a new analyzer can implement `BaseAnalyzer` and be integrated through the factory mechanism.
-
-### 4.3 Liskov Substitution Principle (LSP)
-
-Concrete analyzers implement the `BaseAnalyzer` interface. Therefore, they can be used wherever a `BaseAnalyzer` object is expected.
-
-`AuditDecorator` also follows the same interface, allowing it to wrap different analyzers.
-
-### 4.4 Interface Segregation Principle (ISP)
-
-The `BaseAnalyzer` interface provides a focused operation:
-
-`analyze(content)`
-
-This keeps the analyzer interface simple and avoids unnecessary methods.
-
-### 4.5 Dependency Inversion Principle (DIP)
-
-The decorator depends on the abstract `BaseAnalyzer` interface rather than specific analyzer implementations.
-
-This reduces coupling and makes the system more flexible.
-
-## 5. Error Handling
-
-PhishGuard includes basic error-handling mechanisms.
-
-- Unsupported report types are rejected by the factory.
-- The URL analyzer handles malformed URLs and missing domains.
-- The Decorator logs analysis exceptions and re-raises them.
-- A shared `AnalysisResult` structure provides a consistent format for analysis results.
-
-These mechanisms help the application handle unexpected input and errors more consistently.
-
-## 6. Testing and Verification
-
-The following functionality has been tested during development:
-
-- Email analysis.
-- URL analysis.
-- Factory Method analyzer creation.
-- Decorator integration with analyzers.
-- Displaying risk scores and risk levels on the result page.
-
-Additional integration checks should verify incident event notifications and status transitions in the final team version.
-
-## 7. Project Benefits
-
-The architecture provides several benefits:
-
-- Modular and organized code structure.
-- Separation of responsibilities.
-- Reusable analyzer interfaces.
-- Easier maintenance and debugging.
-- Flexible analyzer creation.
-- Additional audit functionality.
-- Structured incident management.
-
-## 8. Conclusion
-
-PhishGuard combines modular software architecture with object-oriented design patterns to provide a maintainable and extensible phishing detection application.
-
-The Factory Method pattern simplifies analyzer creation, while the Decorator pattern adds audit logging and execution-time measurement without modifying the original analyzer classes.
-
-Observer and State support incident event handling and status management.
-
-The use of SOLID principles helps reduce coupling, improve code organization, and make future development easier.
-
-Overall, the architecture provides a foundation for extending PhishGuard with additional analysis capabilities and incident management features.
+The project test suite covers analyzer behavior and risk scoring, Factory Method, Decorator, Strategy switching, Observer notifications, and State transitions. The test files include `test_patterns.py`, `tests/test_analysis.py`, `tests/test_incident_observer.py`, and `tests/test_incident_state.py`.
