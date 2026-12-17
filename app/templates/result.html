@@ -4,98 +4,378 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Report Submitted | PhishGuard</title>
+
+    <title>Analysis Result | PhishGuard</title>
 
     <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
         body {
             font-family: Arial, sans-serif;
             background: #f4f6fb;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            min-height: 100vh;
-            margin: 0;
-            padding: 20px;
             color: #172033;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 25px;
         }
 
         .result-card {
-            background: white;
             width: 100%;
-            max-width: 550px;
+            max-width: 700px;
+            background: white;
+            border: 1px solid #e8edf5;
+            border-radius: 18px;
             padding: 40px;
-            border-radius: 16px;
-            box-shadow: 0 5px 25px rgba(0,0,0,0.05);
+            box-shadow: 0 12px 40px rgba(16, 27, 53, 0.08);
+        }
+
+        .logo {
+            font-size: 23px;
+            font-weight: bold;
+            color: #101b35;
+            margin-bottom: 35px;
+        }
+
+        .logo span {
+            color: #2563eb;
         }
 
         .success-icon {
-            font-size: 40px;
-            margin-bottom: 15px;
+            width: 65px;
+            height: 65px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 18px;
+            background: #dcfce7;
+            color: #16a34a;
+            font-size: 32px;
+            margin-bottom: 25px;
+        }
+
+        .tag {
+            color: #2563eb;
+            font-size: 11px;
+            font-weight: bold;
+            letter-spacing: 1.5px;
+            margin-bottom: 12px;
         }
 
         h1 {
-            font-size: 25px;
+            font-size: 28px;
+            margin-bottom: 12px;
         }
 
-        p {
+        .description {
             color: #64748b;
-            line-height: 1.6;
             font-size: 14px;
+            line-height: 1.7;
         }
 
-        .report-details {
-            background: #f4f6fb;
-            padding: 18px;
-            border-radius: 10px;
+        .section {
+            background: #f8fafc;
+            border: 1px solid #e8edf5;
+            border-radius: 12px;
+            padding: 22px;
             margin-top: 25px;
+        }
+
+        .section-heading {
+            font-size: 15px;
+            margin-bottom: 18px;
+        }
+
+        .detail-item {
+            margin-bottom: 16px;
             overflow-wrap: anywhere;
         }
 
-        .report-details p {
+        .detail-item:last-child {
+            margin-bottom: 0;
+        }
+
+        .detail-label {
+            display: block;
+            color: #64748b;
+            font-size: 12px;
+            margin-bottom: 6px;
+        }
+
+        .detail-value {
+            color: #172033;
+            font-size: 14px;
+            line-height: 1.6;
+            font-weight: 500;
+        }
+
+        .status {
+            display: inline-block;
+            background: #eff6ff;
+            color: #2563eb;
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+
+        .incident-id {
+            color: #2563eb;
+            font-weight: bold;
+        }
+
+        .risk-box {
+            margin-top: 25px;
+            padding: 24px;
+            border: 1px solid #e8edf5;
+            border-radius: 12px;
+            background: white;
+        }
+
+        .risk-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 15px;
+            margin-bottom: 18px;
+        }
+
+        .risk-score {
+            font-size: 36px;
+            font-weight: bold;
             color: #172033;
         }
 
-        a {
-            display: inline-block;
-            margin-top: 25px;
+        .risk-level {
+            padding: 8px 14px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+
+        .low {
+            background: #dcfce7;
+            color: #15803d;
+        }
+
+        .medium {
+            background: #fef3c7;
+            color: #b45309;
+        }
+
+        .high {
+            background: #ffedd5;
+            color: #c2410c;
+        }
+
+        .critical {
+            background: #fee2e2;
+            color: #b91c1c;
+        }
+
+        .progress {
+            height: 10px;
+            background: #e8edf5;
+            border-radius: 20px;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
             background: #2563eb;
-            color: white;
-            text-decoration: none;
+            border-radius: 20px;
+        }
+
+        .reasons {
+            list-style: none;
+            display: grid;
+            gap: 12px;
+        }
+
+        .reasons li {
+            color: #475569;
+            font-size: 14px;
+            line-height: 1.5;
+            display: flex;
+            gap: 10px;
+        }
+
+        .reasons li::before {
+            content: "•";
+            color: #2563eb;
+            font-size: 20px;
+            line-height: 1;
+        }
+
+        .actions {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-top: 28px;
+        }
+
+        .button {
+            display: inline-block;
             padding: 13px 20px;
             border-radius: 8px;
+            text-decoration: none;
+            font-size: 13px;
+            font-weight: bold;
+            transition: 0.2s;
+        }
+
+        .primary-button {
+            background: #2563eb;
+            color: white;
+        }
+
+        .primary-button:hover {
+            background: #1d4ed8;
+        }
+
+        .secondary-button {
+            background: #eff6ff;
+            color: #2563eb;
+        }
+
+        .secondary-button:hover {
+            background: #dbeafe;
+        }
+
+        .footer {
+            text-align: center;
+            color: #94a3b8;
+            font-size: 11px;
+            margin-top: 30px;
+        }
+
+        @media (max-width: 550px) {
+            .result-card {
+                padding: 25px;
+            }
+
+            h1 {
+                font-size: 23px;
+            }
+
+            .actions {
+                flex-direction: column;
+            }
+
+            .button {
+                text-align: center;
+            }
         }
     </style>
 </head>
 
 <body>
 
-    <div class="result-card">
+<main class="result-card">
 
-        <div class="success-icon">✓</div>
+    <div class="logo">
+        Phish<span>Guard</span>
+    </div>
 
-        <h1>Report Received!</h1>
+    <div class="success-icon">✓</div>
 
-        <p>
-            Your submission has been received by the PhishGuard application.
-            It has not yet been saved as a permanent incident.
-        </p>
+    <div class="tag">REPORT SUBMISSION</div>
 
-        <div class="report-details">
-    <p><strong>Title:</strong> {{ title }}</p>
+    <h1>Report Received!</h1>
 
-    <p><strong>Type:</strong> {{ report_type }}</p>
-
-    <p>
-        <strong>Submitted content:</strong><br>
-        {{ content }}
+    <p class="description">
+        Your submission has been received and analyzed by PhishGuard.
     </p>
 
-    <p><strong>Incident ID:</strong> #{{ incident_id }}</p>
-    <p><strong>Status:</strong> {{ status }}</p>
-</div>
-        <a href="/">Back to Dashboard</a>
+    <section class="section">
+
+        <h2 class="section-heading">Report Information</h2>
+
+        <div class="detail-item">
+            <span class="detail-label">Report Title</span>
+            <div class="detail-value">{{ title }}</div>
+        </div>
+
+        <div class="detail-item">
+            <span class="detail-label">Report Type</span>
+            <div class="detail-value">{{ report_type }}</div>
+        </div>
+
+        <div class="detail-item">
+            <span class="detail-label">Submitted Content</span>
+            <div class="detail-value">{{ content }}</div>
+        </div>
+
+        <div class="detail-item">
+            <span class="detail-label">Incident ID</span>
+            <div class="detail-value incident-id">#{{ incident_id }}</div>
+        </div>
+
+        <div class="detail-item">
+            <span class="detail-label">Current Status</span>
+            <span class="status">{{ status }}</span>
+        </div>
+
+    </section>
+
+    <section class="risk-box">
+
+        <h2 class="section-heading">Security Analysis</h2>
+
+        <div class="risk-top">
+            <div>
+                <span class="detail-label">Risk Score</span>
+                <div class="risk-score">{{ score }}/100</div>
+            </div>
+
+            <span class="risk-level {{ level | lower }}">
+                {{ level }}
+            </span>
+        </div>
+
+        <div class="progress">
+            <div
+                class="progress-fill"
+                style="width: {{ score }}%">
+            </div>
+        </div>
+
+    </section>
+
+    <section class="section">
+
+        <h2 class="section-heading">Analysis Reasons</h2>
+
+        <ul class="reasons">
+            {% for reason in reasons %}
+                <li>{{ reason }}</li>
+            {% endfor %}
+        </ul>
+
+    </section>
+
+    <div class="actions">
+
+        <a href="/" class="button primary-button">
+            Back to Dashboard →
+        </a>
+
+        <a href="/docs" class="button secondary-button">
+            API Documentation
+        </a>
 
     </div>
+
+    <footer class="footer">
+        PhishGuard © 2026 · University Cybersecurity Project
+    </footer>
+
+</main>
 
 </body>
 </html>

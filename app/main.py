@@ -8,13 +8,19 @@ from app.database.database import Base, engine, get_db
 from app.models.incident import Incident
 from app.models.comment import IncidentComment
 from app.models.audit_log import AuditLog
+
 from app.services.incident_service import (
     get_all_incidents,
     get_incident_by_id,
     update_incident_status
 )
 
+# Observer Pattern
 from app.patterns.incident_observer import publish_incident_event
+
+# Factory Method and Decorator Patterns
+from app.patterns.analyzer_factory import get_analyzer_creator
+from app.patterns.audit_decorator import AuditDecorator
 
 
 Base.metadata.create_all(bind=engine)
@@ -49,22 +55,48 @@ async def submit_report(
             status_code=400
         )
 
+    # Server-side length validation
+    if len(title) > 100:
+        return HTMLResponse(
+            content="Title must not exceed 100 characters.",
+            status_code=400
+        )
+
+    if len(content) > 10000:
+        return HTMLResponse(
+            content="Content must not exceed 10000 characters.",
+            status_code=400
+        )
+
     if report_type not in ["email", "url"]:
         return HTMLResponse(
             content="Invalid report type.",
             status_code=400
         )
 
+    # Factory Method Pattern
+    creator = get_analyzer_creator(report_type)
+    analyzer = creator.create_analyzer()
+
+    # Decorator Pattern
+    audited_analyzer = AuditDecorator(analyzer)
+
+    # Run the selected analyzer
+    analysis_result = audited_analyzer.analyze(content)
+
+    # Create incident and save analysis risk level
     new_incident = Incident(
         title=title,
         report_type=report_type,
-        content=content
+        content=content,
+        risk_level=analysis_result.level
     )
 
     db.add(new_incident)
     db.commit()
     db.refresh(new_incident)
 
+    # Observer Pattern
     publish_incident_event(
         db,
         new_incident.id,
@@ -80,7 +112,10 @@ async def submit_report(
             "report_type": new_incident.report_type,
             "content": new_incident.content,
             "incident_id": new_incident.id,
-            "status": new_incident.status
+            "status": new_incident.status,
+            "score": analysis_result.score,
+            "level": analysis_result.level,
+            "reasons": analysis_result.reasons
         }
     )
 
@@ -171,6 +206,7 @@ async def add_incident_comment(
     db.add(comment)
     db.commit()
 
+    # Observer Pattern
     publish_incident_event(
         db,
         incident_id,
@@ -218,6 +254,7 @@ async def change_incident_status(
             status_code=404
         )
 
+    # Observer Pattern
     publish_incident_event(
         db,
         incident_id,
