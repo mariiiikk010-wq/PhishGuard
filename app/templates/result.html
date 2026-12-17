@@ -185,32 +185,17 @@
             overflow: hidden;
         }
 
-        .risk-progress {
-    display: block;
-    width: 100%;
-    height: 10px;
-    appearance: none;
-    -webkit-appearance: none;
-    border: none;
-    background: #e8edf5;
-    border-radius: 20px;
-    overflow: hidden;
-}
+        .progress-fill {
+            height: 100%;
+            background: #2563eb;
+            border-radius: 20px;
+        }
 
-.risk-progress::-webkit-progress-bar {
-    background: #e8edf5;
-    border-radius: 20px;
-}
-
-.risk-progress::-webkit-progress-value {
-    background: #2563eb;
-    border-radius: 20px;
-}
-
-.risk-progress::-moz-progress-bar {
-    background: #2563eb;
-    border-radius: 20px;
-}
+        .reasons {
+            list-style: none;
+            display: grid;
+            gap: 12px;
+        }
 
         .reasons li {
             color: #475569;
@@ -353,11 +338,12 @@
             </span>
         </div>
 
-        <progress
-    class="risk-progress"
-    value="{{ score }}"
-    max="100">
-</progress>
+        <div class="progress">
+            <div
+                class="progress-fill"
+                style="width: {{ score }}%">
+            </div>
+        </div>
 
     </section>
 

@@ -74,14 +74,14 @@ async def submit_report(
             status_code=400
         )
 
-    # FACTORY METHOD PATTERN
+    # Factory Method Pattern
     creator = get_analyzer_creator(report_type)
     analyzer = creator.create_analyzer()
 
-    # DECORATOR PATTERN
+    # Decorator Pattern
     audited_analyzer = AuditDecorator(analyzer)
 
-    # Analyze submitted email or URL
+    # Run the selected analyzer
     analysis_result = audited_analyzer.analyze(content)
 
     # Create incident and save analysis risk level
@@ -96,7 +96,7 @@ async def submit_report(
     db.commit()
     db.refresh(new_incident)
 
-    # OBSERVER PATTERN
+    # Observer Pattern
     publish_incident_event(
         db,
         new_incident.id,
@@ -113,8 +113,6 @@ async def submit_report(
             "content": new_incident.content,
             "incident_id": new_incident.id,
             "status": new_incident.status,
-
-            # Analysis results
             "score": analysis_result.score,
             "level": analysis_result.level,
             "reasons": analysis_result.reasons
@@ -208,6 +206,7 @@ async def add_incident_comment(
     db.add(comment)
     db.commit()
 
+    # Observer Pattern
     publish_incident_event(
         db,
         incident_id,
@@ -255,6 +254,7 @@ async def change_incident_status(
             status_code=404
         )
 
+    # Observer Pattern
     publish_incident_event(
         db,
         incident_id,
