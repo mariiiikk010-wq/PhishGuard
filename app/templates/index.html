@@ -5,13 +5,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PhishGuard | University Security</title>
-
     <style>
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
 
         body {
             font-family: Arial, sans-serif;
@@ -19,12 +14,7 @@
             color: #172033;
         }
 
-        .layout {
-            display: flex;
-            min-height: 100vh;
-        }
-
-        /* Sidebar */
+        .layout { display: flex; min-height: 100vh; }
 
         .sidebar {
             width: 250px;
@@ -41,9 +31,7 @@
             margin-bottom: 45px;
         }
 
-        .logo span {
-            color: #60a5fa;
-        }
+        .logo span { color: #60a5fa; }
 
         .nav-title {
             color: #8290aa;
@@ -62,8 +50,7 @@
             font-size: 14px;
         }
 
-        .nav-link:hover,
-        .nav-link.active {
+        .nav-link:hover, .nav-link.active {
             background: #243657;
             color: white;
         }
@@ -75,8 +62,6 @@
             line-height: 1.6;
         }
 
-        /* Main content */
-
         .main {
             flex: 1;
             padding: 35px 45px;
@@ -87,11 +72,18 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
+            gap: 15px;
+            flex-wrap: wrap;
             margin-bottom: 40px;
         }
 
-        .topbar h2 {
-            font-size: 21px;
+        .topbar h2 { font-size: 21px; }
+
+        .user-area {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
         }
 
         .user-label {
@@ -102,7 +94,21 @@
             font-size: 13px;
         }
 
-        /* Welcome section */
+        .auth-link {
+            color: #2563eb;
+            text-decoration: none;
+            font-size: 13px;
+            font-weight: bold;
+        }
+
+        .logout-button {
+            background: #e2e8f0;
+            color: #172033;
+            border: none;
+            border-radius: 7px;
+            padding: 10px 14px;
+            cursor: pointer;
+        }
 
         .welcome {
             background: linear-gradient(120deg, #172b50, #2454a0);
@@ -119,10 +125,7 @@
             margin-bottom: 15px;
         }
 
-        .welcome h1 {
-            font-size: 32px;
-            margin-bottom: 14px;
-        }
+        .welcome h1 { font-size: 32px; margin-bottom: 14px; }
 
         .welcome p {
             color: #dbeafe;
@@ -135,24 +138,19 @@
             display: inline-block;
             margin-top: 24px;
             padding: 13px 20px;
-            background: #ffffff;
+            background: white;
             color: #1d4ed8;
             text-decoration: none;
             border-radius: 8px;
             font-weight: bold;
             font-size: 13px;
+            border: none;
+            cursor: pointer;
         }
 
-        .primary-button:hover {
-            background: #dbeafe;
-        }
+        .primary-button:hover { background: #dbeafe; }
 
-        /* Cards */
-
-        .section-heading {
-            font-size: 19px;
-            margin-bottom: 18px;
-        }
+        .section-heading { font-size: 19px; margin-bottom: 18px; }
 
         .cards {
             display: grid;
@@ -181,18 +179,13 @@
             margin-bottom: 17px;
         }
 
-        .card h3 {
-            font-size: 15px;
-            margin-bottom: 9px;
-        }
+        .card h3 { font-size: 15px; margin-bottom: 9px; }
 
         .card p {
             color: #64748b;
             font-size: 13px;
             line-height: 1.6;
         }
-
-        /* Information section */
 
         .info-panel {
             background: white;
@@ -216,16 +209,39 @@
             margin-bottom: 9px;
         }
 
-        .step h3 {
-            font-size: 14px;
-            margin-bottom: 7px;
-        }
+        .step h3 { font-size: 14px; margin-bottom: 7px; }
 
         .step p {
             color: #64748b;
             font-size: 12px;
             line-height: 1.6;
         }
+
+        label {
+            display: block;
+            font-size: 13px;
+            font-weight: bold;
+            margin: 18px 0 8px;
+        }
+
+        input, select, textarea {
+            display: block;
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #dbe2ed;
+            border-radius: 8px;
+            background: white;
+            font-family: Arial, sans-serif;
+            font-size: 14px;
+            color: #172033;
+        }
+
+        input:focus, select:focus, textarea:focus {
+            outline: none;
+            border-color: #2563eb;
+        }
+
+        textarea { resize: vertical; }
 
         .footer {
             color: #94a3b8;
@@ -234,124 +250,39 @@
             margin-top: 35px;
         }
 
-/* Report form */
-
-label {
-    display: block;
-    font-size: 13px;
-    font-weight: bold;
-    margin-bottom: 8px;
-    margin-top: 18px;
-}
-
-input,
-select,
-textarea {
-    display: block;
-    width: 100%;
-    padding: 12px;
-    border: 1px solid #dbe2ed;
-    border-radius: 8px;
-    background: #ffffff;
-    font-family: Arial, sans-serif;
-    font-size: 14px;
-    color: #172033;
-}
-
-input:focus,
-select:focus,
-textarea:focus {
-    outline: none;
-    border-color: #2563eb;
-}
-
-textarea {
-    resize: vertical;
-}
-
-button.primary-button {
-    border: none;
-    cursor: pointer;
-    font-size: 13px;
-    font-family: Arial, sans-serif;
-}
-
-        /* Responsive design */
-
         @media (max-width: 900px) {
-            .sidebar {
-                width: 200px;
-            }
-
-            .main {
-                padding: 25px;
-            }
-
-            .cards {
-                grid-template-columns: repeat(2, 1fr);
-            }
+            .sidebar { width: 200px; }
+            .main { padding: 25px; }
+            .cards { grid-template-columns: repeat(2, 1fr); }
         }
 
         @media (max-width: 650px) {
-            .layout {
-                flex-direction: column;
-            }
-
-            .sidebar {
-                width: 100%;
-                padding: 18px;
-            }
-
-            .logo {
-                margin-bottom: 15px;
-            }
-
-            .sidebar-bottom {
-                display: none;
-            }
-
-            .main {
-                padding: 20px;
-            }
-
-            .cards,
-            .steps {
-                grid-template-columns: 1fr;
-            }
-
-            .welcome {
-                padding: 25px;
-            }
-
-            .welcome h1 {
-                font-size: 25px;
-            }
-
-            .topbar {
-                gap: 12px;
-                flex-wrap: wrap;
-            }
+            .layout { flex-direction: column; }
+            .sidebar { width: 100%; padding: 18px; }
+            .logo { margin-bottom: 15px; }
+            .sidebar-bottom { display: none; }
+            .main { padding: 20px; }
+            .cards, .steps { grid-template-columns: 1fr; }
+            .welcome { padding: 25px; }
+            .welcome h1 { font-size: 25px; }
         }
     </style>
 </head>
 
 <body>
-
 <div class="layout">
 
-    <!-- Sidebar -->
     <aside class="sidebar">
-
-        <div class="logo">
-            Phish<span>Guard</span>
-        </div>
+        <div class="logo">Phish<span>Guard</span></div>
 
         <div class="nav-title">MENU</div>
 
         <a href="/" class="nav-link active">Dashboard</a>
-        <a href="/reports" class="nav-link">
-    My Reports
-</a>
+
+        {% if current_user %}
+            <a href="/reports" class="nav-link">My Reports</a>
+        {% endif %}
+
         <a href="#report" class="nav-link">Report a Threat</a>
         <a href="#how-it-works" class="nav-link">How It Works</a>
         <a href="/docs" class="nav-link">API Documentation</a>
@@ -360,22 +291,31 @@ button.primary-button {
             University Cybersecurity Platform<br>
             Version 1.0.0
         </div>
-
     </aside>
 
-
-    <!-- Main content -->
     <main class="main">
 
         <div class="topbar">
             <h2>Dashboard</h2>
-            <div class="user-label">University Security Portal</div>
+
+            <div class="user-area">
+                {% if current_user %}
+                    <div class="user-label">
+                        {{ current_user.username }} · {{ current_user.role }}
+                    </div>
+
+                    <form action="/logout" method="POST">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <button type="submit" class="logout-button">Log Out</button>
+                    </form>
+                {% else %}
+                    <a class="auth-link" href="/login">Sign In</a>
+                    <a class="auth-link" href="/register">Create Account</a>
+                {% endif %}
+            </div>
         </div>
 
-
-        <!-- Welcome -->
         <section class="welcome">
-
             <div class="tag">CYBERSECURITY AWARENESS</div>
 
             <h1>Stay Safe. Stay Protected.</h1>
@@ -386,141 +326,117 @@ button.primary-button {
                 protect your university community.
             </p>
 
-            <a href="#report" class="primary-button">
-                Report Suspicious Activity →
-            </a>
-
+            {% if current_user %}
+                <a href="#report" class="primary-button">
+                    Report Suspicious Activity →
+                </a>
+            {% else %}
+                <a href="/register" class="primary-button">
+                    Create Your Account →
+                </a>
+            {% endif %}
         </section>
 
-
-        <!-- Main features -->
         <h2 class="section-heading">What can you do?</h2>
 
         <section class="cards">
-
             <div class="card">
                 <div class="card-icon">✉</div>
                 <h3>Report a Threat</h3>
-                <p>
-                    Submit suspicious emails, messages
-                    or URLs for security analysis.
-                </p>
+                <p>Submit suspicious emails, messages or URLs for security analysis.</p>
             </div>
 
             <div class="card">
                 <div class="card-icon">⌕</div>
                 <h3>Threat Analysis</h3>
-                <p>
-                    Identify suspicious indicators
-                    and receive an estimated risk level.
-                </p>
+                <p>Identify suspicious indicators and receive an estimated risk level.</p>
             </div>
 
             <div class="card">
                 <div class="card-icon">✓</div>
                 <h3>Incident Management</h3>
-                <p>
-                    Security analysts can investigate
-                    reports and track their progress.
-                </p>
+                <p>Security analysts can investigate reports and track their progress.</p>
             </div>
-
         </section>
 
-
-        <!-- How it works -->
         <section class="info-panel" id="how-it-works">
-
             <h2 class="section-heading">How PhishGuard works</h2>
 
             <div class="steps">
-
                 <div class="step">
                     <div class="step-number">STEP 01</div>
                     <h3>Submit a report</h3>
-                    <p>
-                        Provide a suspicious email or URL
-                        that you want to report.
-                    </p>
+                    <p>Provide a suspicious email or URL that you want to report.</p>
                 </div>
 
                 <div class="step">
                     <div class="step-number">STEP 02</div>
                     <h3>Analyze the threat</h3>
-                    <p>
-                        The system checks suspicious
-                        indicators and estimates the risk.
-                    </p>
+                    <p>The system checks suspicious indicators and estimates the risk.</p>
                 </div>
 
                 <div class="step">
                     <div class="step-number">STEP 03</div>
                     <h3>Investigate the incident</h3>
-                    <p>
-                        Security analysts review reports
-                        and manage incidents.
-                    </p>
+                    <p>Security analysts review reports and manage incidents.</p>
                 </div>
-
             </div>
-
         </section>
 
+        <section class="info-panel" id="report">
+            <h2 class="section-heading">Report a Suspicious Message</h2>
 
-        
-<section class="info-panel" id="report">
+            <p style="color:#64748b; font-size:13px; margin-bottom:22px;">
+                Submit a suspicious email or URL for preliminary security analysis.
+            </p>
 
-    <h2 class="section-heading">Report a Suspicious Message</h2>
+            {% if current_user %}
+                <form action="/report" method="POST">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
-    <p style="color: #64748b; font-size: 13px; margin-bottom: 22px;">
-        Submit a suspicious email or URL for preliminary security analysis.
-    </p>
+                    <label for="title">Report title</label>
+                    <input
+                        type="text"
+                        id="title"
+                        name="title"
+                        placeholder="Example: Suspicious university email"
+                        maxlength="100"
+                        required
+                    >
 
-    <form action="/report" method="POST">
+                    <label for="report_type">Report type</label>
+                    <select id="report_type" name="report_type" required>
+                        <option value="email">Suspicious Email</option>
+                        <option value="url">Suspicious URL</option>
+                    </select>
 
-        <label for="title">Report title</label>
-        <input
-            type="text"
-            id="title"
-            name="title"
-            placeholder="Example: Suspicious university email"
-            maxlength="100"
-            required
-        >
+                    <label for="content">Message or URL</label>
+                    <textarea
+                        id="content"
+                        name="content"
+                        rows="6"
+                        maxlength="10000"
+                        placeholder="Paste the suspicious message or URL here..."
+                        required
+                    ></textarea>
 
-        <label for="report_type">Report type</label>
-        <select id="report_type" name="report_type" required>
-            <option value="email">Suspicious Email</option>
-            <option value="url">Suspicious URL</option>
-        </select>
-
-        <label for="content">Message or URL</label>
-        <textarea
-            id="content"
-            name="content"
-            rows="6"
-            maxlength="5000"
-            placeholder="Paste the suspicious message or URL here..."
-            required
-        ></textarea>
-
-        <button type="submit" class="primary-button">
-            Submit Report →
-        </button>
-
-    </form>
-
-</section>
-
-
+                    <button type="submit" class="primary-button">
+                        Submit Report →
+                    </button>
+                </form>
+            {% else %}
+                <p style="color:#64748b; font-size:14px;">
+                    You need to sign in before submitting a report.
+                </p>
+                <a href="/login" class="primary-button">Sign In to Continue</a>
+            {% endif %}
+        </section>
 
         <footer class="footer">
             PhishGuard © 2026 · University Cybersecurity Project
         </footer>
 
     </main>
-
 </div>
-
 </body>
 </html>

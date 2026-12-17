@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>My Reports | PhishGuard</title>
+    <title>Reports | PhishGuard</title>
 
     <style>
         body {
@@ -71,6 +71,10 @@
             text-decoration: none;
         }
 
+        a:hover {
+            text-decoration: underline;
+        }
+
         .back {
             display: inline-block;
             margin-top: 20px;
@@ -80,12 +84,21 @@
 
 <body>
     <div class="container">
-        <h1>My Reports</h1>
-        <p class="subtitle">
-            View all submitted cybersecurity incidents.
-        </p>
+
+        {% if current_user.role == "Reporter" %}
+            <h1>My Reports</h1>
+            <p class="subtitle">
+                View your submitted cybersecurity incidents.
+            </p>
+        {% else %}
+            <h1>All Reports</h1>
+            <p class="subtitle">
+                View and manage submitted cybersecurity incidents.
+            </p>
+        {% endif %}
 
         <div class="table-wrapper">
+
             {% if incidents %}
             <table>
                 <thead>
@@ -103,18 +116,22 @@
                     {% for incident in incidents %}
                     <tr>
                         <td>
-    <a href="/incidents/{{ incident.id }}">
-        #{{ incident.id }}
-    </a>
-</td>
+                            <a href="/incidents/{{ incident.id }}">
+                                #{{ incident.id }}
+                            </a>
+                        </td>
+
                         <td>{{ incident.title }}</td>
                         <td>{{ incident.report_type }}</td>
+
                         <td>
                             <span class="status">
                                 {{ incident.status }}
                             </span>
                         </td>
+
                         <td>{{ incident.risk_level }}</td>
+
                         <td>
                             {{ incident.created_at.strftime("%Y-%m-%d %H:%M") }}
                         </td>
@@ -124,13 +141,15 @@
             </table>
 
             {% else %}
-            <div class="empty">
-                No reports have been submitted yet.
-            </div>
+                <div class="empty">
+                    No reports have been submitted yet.
+                </div>
             {% endif %}
+
         </div>
 
         <a class="back" href="/">← Back to Dashboard</a>
+
     </div>
 </body>
 </html>

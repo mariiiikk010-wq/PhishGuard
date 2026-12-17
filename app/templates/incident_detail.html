@@ -7,11 +7,15 @@
     <title>Incident Details - PhishGuard</title>
 
     <style>
+        * {
+            box-sizing: border-box;
+        }
+
         body {
             font-family: Arial, sans-serif;
             background: #f4f6f9;
             margin: 0;
-            padding: 40px;
+            padding: 40px 20px;
             color: #222;
         }
 
@@ -26,6 +30,10 @@
 
         h1 {
             margin-top: 0;
+        }
+
+        h2 {
+            margin-top: 28px;
         }
 
         .detail {
@@ -45,6 +53,7 @@
             background: #f7f8fa;
             padding: 15px;
             border-radius: 8px;
+            margin-top: 8px;
         }
 
         select, button, input, textarea {
@@ -52,9 +61,10 @@
             margin-top: 10px;
             border-radius: 6px;
             box-sizing: border-box;
+            font: inherit;
         }
 
-        input, textarea {
+        select, input, textarea {
             width: 100%;
             border: 1px solid #ccc;
         }
@@ -69,6 +79,10 @@
             color: white;
             border: none;
             cursor: pointer;
+        }
+
+        button:hover {
+            background: #1c2d65;
         }
 
         .comment, .activity {
@@ -99,6 +113,14 @@
             border: 0;
             border-top: 1px solid #eee;
             margin: 30px 0;
+        }
+
+        .readonly-notice {
+            background: #eef2ff;
+            padding: 12px;
+            border-radius: 8px;
+            color: #263b80;
+            margin: 18px 0;
         }
     </style>
 </head>
@@ -133,50 +155,61 @@
             <div class="content">{{ incident.content }}</div>
         </div>
 
-        <h2>Update Status</h2>
+        {% if current_user.role in ["Analyst", "Admin"] %}
 
-        <form method="POST"
-              action="/incidents/{{ incident.id }}/status">
+            <hr>
 
-            <select name="new_status" required>
-                <option value="New">New</option>
-                <option value="Under Review">Under Review</option>
-                <option value="Resolved">Resolved</option>
-            </select>
+            <h2>Update Status</h2>
 
-            <br>
-            <button type="submit">Update Status</button>
-        </form>
+            <form method="POST"
+                  action="/incidents/{{ incident.id }}/status">
 
-        <hr>
+                <input type="hidden"
+                       name="csrf_token"
+                       value="{{ csrf_token }}">
 
-        <h2>Analyst Comments</h2>
+                <select name="new_status" required>
+                    <option value="New">New</option>
+                    <option value="Under Review">Under Review</option>
+                    <option value="Resolved">Resolved</option>
+                </select>
 
-        <form method="POST"
-              action="/incidents/{{ incident.id }}/comments">
+                <button type="submit">Update Status</button>
+            </form>
 
-            <label for="author">Analyst name</label>
-            <input
-                type="text"
-                id="author"
-                name="author"
-                maxlength="100"
-                placeholder="Enter your name"
-                required
-            >
+            <hr>
 
-            <label for="content">Comment</label>
-            <textarea
-                id="content"
-                name="content"
-                placeholder="Write an investigation note..."
-                required
-            ></textarea>
+            <h2>Analyst Comments</h2>
 
-            <button type="submit">Add Comment</button>
-        </form>
+            <form method="POST"
+                  action="/incidents/{{ incident.id }}/comments">
 
-        <h3>Comment History</h3>
+                <input type="hidden"
+                       name="csrf_token"
+                       value="{{ csrf_token }}">
+
+                <label for="content">Comment</label>
+
+                <textarea
+                    id="content"
+                    name="content"
+                    maxlength="5000"
+                    placeholder="Write an investigation note..."
+                    required
+                ></textarea>
+
+                <button type="submit">Add Comment</button>
+            </form>
+
+        {% else %}
+
+            <div class="readonly-notice">
+                You have read-only access to this incident.
+            </div>
+
+        {% endif %}
+
+        <h2>Comment History</h2>
 
         {% if comments %}
             {% for comment in comments %}
@@ -207,16 +240,14 @@
                         {{ log.created_at.strftime("%Y-%m-%d %H:%M") }}
                     </div>
 
-                    <div class="activity-content">
-                        {{ log.details }}
-                    </div>
+                    <div class="activity-content">{{ log.details }}</div>
                 </div>
             {% endfor %}
         {% else %}
             <p>No activity recorded yet.</p>
         {% endif %}
 
-        <a href="/reports">← Back to My Reports</a>
+        <a href="/reports">← Back to Reports</a>
 
     </div>
 </body>

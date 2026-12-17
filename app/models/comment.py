@@ -21,6 +21,12 @@ class IncidentComment(Base):
         index=True
     )
 
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id"),
+        nullable=True,
+        index=True
+    )
+
     author: Mapped[str] = mapped_column(
         String(100),
         nullable=False,

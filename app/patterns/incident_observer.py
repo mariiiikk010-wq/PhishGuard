@@ -12,6 +12,7 @@ class IncidentEvent:
     action: str
     details: str
     db: object
+    user_id: int | None = None
 
 
 class Observer(ABC):
@@ -41,9 +42,11 @@ class AuditLogObserver(Observer):
     def update(self, event: IncidentEvent):
         log = AuditLog(
             incident_id=event.incident_id,
+            user_id=event.user_id,
             action=event.action,
             details=event.details
         )
+
         event.db.add(log)
         event.db.commit()
 
@@ -66,12 +69,15 @@ def publish_incident_event(
     db,
     incident_id: int,
     action: str,
-    details: str
+    details: str,
+    user_id: int | None = None
 ):
     event = IncidentEvent(
         incident_id=incident_id,
         action=action,
         details=details,
-        db=db
+        db=db,
+        user_id=user_id
     )
+
     incident_events.notify(event)

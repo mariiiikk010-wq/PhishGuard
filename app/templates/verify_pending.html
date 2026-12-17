@@ -1,0 +1,63 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Verify Email | PhishGuard</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <main class="auth-container">
+        <section class="auth-card">
+            <h1>Check Your Email</h1>
+
+            <p>
+                We've sent a verification link to:
+            </p>
+
+            <p><strong>{{ email }}</strong></p>
+
+            <p>
+                Please open the email and click the verification link
+                to activate your PhishGuard account.
+            </p>
+
+            <p>
+                The link expires in 30 minutes.
+            </p>
+
+            {% if message %}
+                <p>{{ message }}</p>
+            {% endif %}
+
+            {% if error %}
+                <p>{{ error }}</p>
+            {% endif %}
+
+            <form method="POST" action="/resend-verification">
+                <input
+                    type="hidden"
+                    name="csrf_token"
+                    value="{{ csrf_token }}"
+                >
+
+                <input
+                    type="hidden"
+                    name="email"
+                    value="{{ email }}"
+                >
+
+                <button type="submit">
+                    Resend Verification Email
+                </button>
+            </form>
+
+            <p>
+                Already verified?
+                <a href="/login">Sign in</a>
+            </p>
+        </section>
+    </main>
+</body>
+</html>

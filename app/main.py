@@ -1,42 +1,519 @@
 
-from fastapi import FastAPI, Request, Form, Depends
+import logging
+
+from fastapi import (
+    FastAPI,
+    Request,
+    Form,
+    Depends,
+    HTTPException
+)
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
+
 from sqlalchemy.orm import Session
+from sqlalchemy import or_
+from sqlalchemy.exc import IntegrityError
+
+from starlette.middleware.sessions import SessionMiddleware
 
 from app.database.database import Base, engine, get_db
+
+from app.models.user import User
 from app.models.incident import Incident
 from app.models.comment import IncidentComment
 from app.models.audit_log import AuditLog
+from app.models.email_verification import EmailVerificationToken
 
 from app.services.incident_service import (
-    get_all_incidents,
     get_incident_by_id,
     update_incident_status
 )
 
-# Observer Pattern
+# Design Patterns
 from app.patterns.incident_observer import publish_incident_event
-
-# Factory Method and Decorator Patterns
 from app.patterns.analyzer_factory import get_analyzer_creator
 from app.patterns.audit_decorator import AuditDecorator
 
+# Authentication
+from app.auth.config import (
+    SESSION_SECRET_KEY,
+    SESSION_COOKIE_NAME,
+    SESSION_MAX_AGE,
+    SESSION_HTTPS_ONLY
+)
+
+from app.auth.security import hash_password, verify_password
+from app.auth.csrf import get_csrf_token, validate_csrf_token
+
+# Email verification
+from app.services.email_verification_service import (
+    send_verification_link,
+    verify_email_token
+)
+
+
+# --------------------------------------------------
+# Application setup
+# --------------------------------------------------
 
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title="PhishGuard")
+
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=SESSION_SECRET_KEY,
+    session_cookie=SESSION_COOKIE_NAME,
+    max_age=SESSION_MAX_AGE,
+    same_site="lax",
+    https_only=SESSION_HTTPS_ONLY
+)
+
 templates = Jinja2Templates(directory="app/templates")
 
+STAFF_ROLES = ("Analyst", "Admin")
+
+
+# --------------------------------------------------
+# Helper functions
+# --------------------------------------------------
+
+def get_logged_in_user(request: Request, db: Session):
+    """Return the authenticated active user."""
+
+    user_id = request.session.get("user_id")
+
+    if user_id is None:
+        return None
+
+    try:
+        user_id = int(user_id)
+    except (TypeError, ValueError):
+        request.session.clear()
+        return None
+
+    user = db.get(User, user_id)
+
+    if user is None or not user.is_active:
+        request.session.clear()
+        return None
+
+    return user
+
+
+def render_auth_page(
+    request: Request,
+    db: Session,
+    template_name: str,
+    context: dict,
+    status_code: int = 200
+):
+    """Render authentication pages with common context."""
+
+    current_user = get_logged_in_user(request, db)
+
+    return templates.TemplateResponse(
+        request=request,
+        name=template_name,
+        context={
+            **context,
+            "current_user": current_user,
+            "csrf_token": get_csrf_token(request)
+        },
+        status_code=status_code
+    )
+
+
+def require_login(request: Request, db: Session):
+    user = get_logged_in_user(request, db)
+
+    if user is None:
+        return None
+
+    return user
+
+
+def require_staff(request: Request, db: Session):
+    user = require_login(request, db)
+
+    if user is None:
+        return None
+
+    if user.role not in STAFF_ROLES:
+        raise HTTPException(
+            status_code=403,
+            detail="You do not have permission to perform this action."
+        )
+
+    return user
+
+
+def check_incident_access(user: User, incident: Incident):
+    """Check whether a user can access an incident."""
+
+    if user.role == "Reporter" and incident.user_id != user.id:
+        raise HTTPException(
+            status_code=403,
+            detail="You cannot access this incident."
+        )
+
+    if user.role not in ("Reporter", "Analyst", "Admin"):
+        raise HTTPException(
+            status_code=403,
+            detail="Access denied."
+        )
+
+
+# --------------------------------------------------
+# Dashboard
+# --------------------------------------------------
 
 @app.get("/", response_class=HTMLResponse)
-async def home(request: Request):
+async def home(
+    request: Request,
+    db: Session = Depends(get_db)
+):
+    user = get_logged_in_user(request, db)
+
     return templates.TemplateResponse(
         request=request,
         name="index.html",
-        context={}
+        context={
+            "current_user": user,
+            "csrf_token": get_csrf_token(request)
+        }
     )
 
+
+# --------------------------------------------------
+# Registration
+# --------------------------------------------------
+
+@app.get("/register", response_class=HTMLResponse)
+async def register_page(
+    request: Request,
+    db: Session = Depends(get_db)
+):
+    return render_auth_page(
+        request,
+        db,
+        "register.html",
+        {"error": None}
+    )
+
+
+@app.post("/register", response_class=HTMLResponse)
+async def register(
+    request: Request,
+    username: str = Form(...),
+    email: str = Form(...),
+    password: str = Form(...),
+    confirm_password: str = Form(...),
+    csrf_token: str = Form(...),
+    db: Session = Depends(get_db)
+):
+    validate_csrf_token(request, csrf_token)
+
+    username = username.strip()
+    email = email.strip().lower()
+
+    error = None
+
+    if len(username) < 3 or len(username) > 50:
+        error = "Username must contain between 3 and 50 characters."
+
+    elif (
+        len(email) > 255
+        or "@" not in email
+        or email.startswith("@")
+        or email.endswith("@")
+    ):
+        error = "Please enter a valid email address."
+
+    elif len(password) < 8 or len(password) > 128:
+        error = "Password must contain between 8 and 128 characters."
+
+    elif password != confirm_password:
+        error = "Passwords do not match."
+
+    elif db.query(User).filter(
+        or_(
+            User.username == username,
+            User.email == email
+        )
+    ).first():
+        error = "Username or email is already registered."
+
+    if error:
+        return templates.TemplateResponse(
+            request=request,
+            name="register.html",
+            context={
+                "error": error,
+                "current_user": None,
+                "csrf_token": get_csrf_token(request)
+            },
+            status_code=400
+        )
+
+    user = User(
+        username=username,
+        email=email,
+        hashed_password=hash_password(password),
+        role="Reporter",
+        is_active=True,
+        email_verified=False
+    )
+
+    db.add(user)
+
+    try:
+        db.commit()
+        db.refresh(user)
+
+    except IntegrityError:
+        db.rollback()
+
+        return templates.TemplateResponse(
+            request=request,
+            name="register.html",
+            context={
+                "error": "Username or email is already registered.",
+                "current_user": None,
+                "csrf_token": get_csrf_token(request)
+            },
+            status_code=400
+        )
+
+    # Send verification email.
+    try:
+        send_verification_link(db, user)
+
+    except Exception:
+        logging.exception(
+            "Failed to send verification email to %s",
+            user.email
+        )
+
+        return templates.TemplateResponse(
+            request=request,
+            name="verify_pending.html",
+            context={
+                "email": user.email,
+                "message": None,
+                "error": (
+                    "Your account was created, but the verification "
+                    "email could not be sent. Please try again."
+                ),
+                "current_user": None,
+                "csrf_token": get_csrf_token(request)
+            },
+            status_code=503
+        )
+
+    return templates.TemplateResponse(
+        request=request,
+        name="verify_pending.html",
+        context={
+            "email": user.email,
+            "message": "Verification email sent successfully.",
+            "error": None,
+            "current_user": None,
+            "csrf_token": get_csrf_token(request)
+        }
+    )
+
+
+# --------------------------------------------------
+# Email verification
+# --------------------------------------------------
+
+@app.get("/verify-email", response_class=HTMLResponse)
+async def verify_email(
+    request: Request,
+    token: str,
+    db: Session = Depends(get_db)
+):
+    if not token or len(token) > 200:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid verification link."
+        )
+
+    success = verify_email_token(db, token)
+
+    if not success:
+        return HTMLResponse(
+            """
+            <!DOCTYPE html>
+            <html lang="en">
+            <head>
+                <meta charset="UTF-8">
+                <title>Verification Failed</title>
+            </head>
+            <body>
+                <h1>Verification Failed</h1>
+                <p>
+                    This link is invalid, expired,
+                    or has already been used.
+                </p>
+                <a href="/login">Go to Sign In</a>
+            </body>
+            </html>
+            """,
+            status_code=400
+        )
+
+    return templates.TemplateResponse(
+        request=request,
+        name="email_verified.html",
+        context={
+            "current_user": None,
+            "csrf_token": get_csrf_token(request)
+        }
+    )
+
+
+# --------------------------------------------------
+# Resend verification email
+# --------------------------------------------------
+
+@app.post("/resend-verification", response_class=HTMLResponse)
+async def resend_verification(
+    request: Request,
+    email: str = Form(...),
+    csrf_token: str = Form(...),
+    db: Session = Depends(get_db)
+):
+    validate_csrf_token(request, csrf_token)
+
+    email = email.strip().lower()
+
+    message = (
+        "If the account exists and needs verification, "
+        "a new verification email will be sent."
+    )
+
+    user = db.query(User).filter(
+        User.email == email
+    ).first()
+
+    if user and not user.email_verified:
+        try:
+            send_verification_link(db, user)
+
+        except Exception:
+            logging.exception(
+                "Failed to resend verification email."
+            )
+
+    return templates.TemplateResponse(
+        request=request,
+        name="verify_pending.html",
+        context={
+            "email": email,
+            "message": message,
+            "error": None,
+            "current_user": None,
+            "csrf_token": get_csrf_token(request)
+        }
+    )
+
+
+# --------------------------------------------------
+# Login
+# --------------------------------------------------
+
+@app.get("/login", response_class=HTMLResponse)
+async def login_page(
+    request: Request,
+    db: Session = Depends(get_db)
+):
+    return render_auth_page(
+        request,
+        db,
+        "login.html",
+        {"error": None}
+    )
+
+
+@app.post("/login", response_class=HTMLResponse)
+async def login(
+    request: Request,
+    username: str = Form(...),
+    password: str = Form(...),
+    csrf_token: str = Form(...),
+    db: Session = Depends(get_db)
+):
+    validate_csrf_token(request, csrf_token)
+
+    username = username.strip()
+
+    user = db.query(User).filter(
+        or_(
+            User.username == username,
+            User.email == username.lower()
+        )
+    ).first()
+
+    if (
+        user is None
+        or not user.is_active
+        or not verify_password(password, user.hashed_password)
+    ):
+        return templates.TemplateResponse(
+            request=request,
+            name="login.html",
+            context={
+                "error": "Invalid username/email or password.",
+                "current_user": None,
+                "csrf_token": get_csrf_token(request)
+            },
+            status_code=401
+        )
+
+    # Email must be verified before login.
+    if not user.email_verified:
+        return templates.TemplateResponse(
+            request=request,
+            name="login.html",
+            context={
+                "error": (
+                    "Please verify your email address "
+                    "before signing in."
+                ),
+                "current_user": None,
+                "csrf_token": get_csrf_token(request)
+            },
+            status_code=403
+        )
+
+    request.session.clear()
+    request.session["user_id"] = user.id
+
+    return RedirectResponse("/", status_code=303)
+
+
+# --------------------------------------------------
+# Logout
+# --------------------------------------------------
+
+@app.post("/logout")
+async def logout(
+    request: Request,
+    csrf_token: str = Form(...)
+):
+    validate_csrf_token(request, csrf_token)
+
+    request.session.clear()
+
+    return RedirectResponse("/login", status_code=303)
+
+
+# --------------------------------------------------
+# Submit incident
+# --------------------------------------------------
 
 @app.post("/report", response_class=HTMLResponse)
 async def submit_report(
@@ -44,34 +521,41 @@ async def submit_report(
     title: str = Form(...),
     report_type: str = Form(...),
     content: str = Form(...),
+    csrf_token: str = Form(...),
     db: Session = Depends(get_db)
 ):
+    validate_csrf_token(request, csrf_token)
+
+    user = require_login(request, db)
+
+    if user is None:
+        return RedirectResponse("/login", status_code=303)
+
     title = title.strip()
     content = content.strip()
 
     if not title or not content:
-        return HTMLResponse(
-            content="Title and message cannot be empty.",
-            status_code=400
+        raise HTTPException(
+            status_code=400,
+            detail="Title and message cannot be empty."
         )
 
-    # Server-side length validation
     if len(title) > 100:
-        return HTMLResponse(
-            content="Title must not exceed 100 characters.",
-            status_code=400
+        raise HTTPException(
+            status_code=400,
+            detail="Title must not exceed 100 characters."
         )
 
     if len(content) > 10000:
-        return HTMLResponse(
-            content="Content must not exceed 10000 characters.",
-            status_code=400
+        raise HTTPException(
+            status_code=400,
+            detail="Content must not exceed 10000 characters."
         )
 
-    if report_type not in ["email", "url"]:
-        return HTMLResponse(
-            content="Invalid report type.",
-            status_code=400
+    if report_type not in ("email", "url"):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid report type."
         )
 
     # Factory Method Pattern
@@ -81,11 +565,10 @@ async def submit_report(
     # Decorator Pattern
     audited_analyzer = AuditDecorator(analyzer)
 
-    # Run the selected analyzer
     analysis_result = audited_analyzer.analyze(content)
 
-    # Create incident and save analysis risk level
     new_incident = Incident(
+        user_id=user.id,
         title=title,
         report_type=report_type,
         content=content,
@@ -101,7 +584,8 @@ async def submit_report(
         db,
         new_incident.id,
         "Incident Created",
-        "A new incident was submitted."
+        f"A new incident was submitted by {user.username}.",
+        user_id=user.id
     )
 
     return templates.TemplateResponse(
@@ -115,24 +599,58 @@ async def submit_report(
             "status": new_incident.status,
             "score": analysis_result.score,
             "level": analysis_result.level,
-            "reasons": analysis_result.reasons
+            "reasons": analysis_result.reasons,
+            "current_user": user,
+            "csrf_token": get_csrf_token(request)
         }
     )
 
+
+# --------------------------------------------------
+# View reports
+# --------------------------------------------------
 
 @app.get("/reports", response_class=HTMLResponse)
 async def view_reports(
     request: Request,
     db: Session = Depends(get_db)
 ):
-    incidents = get_all_incidents(db)
+    user = require_login(request, db)
+
+    if user is None:
+        return RedirectResponse("/login", status_code=303)
+
+    query = db.query(Incident)
+
+    if user.role == "Reporter":
+        query = query.filter(
+            Incident.user_id == user.id
+        )
+
+    elif user.role not in STAFF_ROLES:
+        raise HTTPException(
+            status_code=403,
+            detail="Access denied."
+        )
+
+    incidents = query.order_by(
+        Incident.created_at.desc()
+    ).all()
 
     return templates.TemplateResponse(
         request=request,
         name="my_reports.html",
-        context={"incidents": incidents}
+        context={
+            "incidents": incidents,
+            "current_user": user,
+            "csrf_token": get_csrf_token(request)
+        }
     )
 
+
+# --------------------------------------------------
+# Incident details
+# --------------------------------------------------
 
 @app.get("/incidents/{incident_id}", response_class=HTMLResponse)
 async def view_incident(
@@ -140,25 +658,40 @@ async def view_incident(
     incident_id: int,
     db: Session = Depends(get_db)
 ):
+    user = require_login(request, db)
+
+    if user is None:
+        return RedirectResponse("/login", status_code=303)
+
     incident = get_incident_by_id(db, incident_id)
 
     if incident is None:
-        return HTMLResponse(
-            content="Incident not found",
-            status_code=404
+        raise HTTPException(
+            status_code=404,
+            detail="Incident not found."
         )
+
+    check_incident_access(user, incident)
 
     comments = (
         db.query(IncidentComment)
-        .filter(IncidentComment.incident_id == incident_id)
-        .order_by(IncidentComment.created_at.desc())
+        .filter(
+            IncidentComment.incident_id == incident_id
+        )
+        .order_by(
+            IncidentComment.created_at.desc()
+        )
         .all()
     )
 
     audit_logs = (
         db.query(AuditLog)
-        .filter(AuditLog.incident_id == incident_id)
-        .order_by(AuditLog.created_at.desc())
+        .filter(
+            AuditLog.incident_id == incident_id
+        )
+        .order_by(
+            AuditLog.created_at.desc()
+        )
         .all()
     )
 
@@ -168,38 +701,55 @@ async def view_incident(
         context={
             "incident": incident,
             "comments": comments,
-            "audit_logs": audit_logs
+            "audit_logs": audit_logs,
+            "current_user": user,
+            "csrf_token": get_csrf_token(request)
         }
     )
 
 
+# --------------------------------------------------
+# Add analyst comment
+# --------------------------------------------------
+
 @app.post("/incidents/{incident_id}/comments")
 async def add_incident_comment(
+    request: Request,
     incident_id: int,
-    author: str = Form(...),
     content: str = Form(...),
+    csrf_token: str = Form(...),
     db: Session = Depends(get_db)
 ):
+    validate_csrf_token(request, csrf_token)
+
+    user = require_staff(request, db)
+
+    if user is None:
+        return RedirectResponse("/login", status_code=303)
+
     incident = get_incident_by_id(db, incident_id)
 
     if incident is None:
-        return HTMLResponse(
-            content="Incident not found",
-            status_code=404
+        raise HTTPException(
+            status_code=404,
+            detail="Incident not found."
         )
 
-    author = author.strip()
     content = content.strip()
 
-    if not author or not content:
-        return HTMLResponse(
-            content="Author and comment cannot be empty.",
-            status_code=400
+    if not content or len(content) > 5000:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Comment must contain between "
+                "1 and 5000 characters."
+            )
         )
 
     comment = IncidentComment(
         incident_id=incident_id,
-        author=author,
+        user_id=user.id,
+        author=user.username,
         content=content
     )
 
@@ -211,7 +761,8 @@ async def add_incident_comment(
         db,
         incident_id,
         "Comment Added",
-        f"A comment was added by {author}."
+        f"A comment was added by {user.username}.",
+        user_id=user.id
     )
 
     return RedirectResponse(
@@ -220,18 +771,34 @@ async def add_incident_comment(
     )
 
 
+# --------------------------------------------------
+# Change incident status
+# --------------------------------------------------
+
 @app.post("/incidents/{incident_id}/status")
 async def change_incident_status(
+    request: Request,
     incident_id: int,
     new_status: str = Form(...),
+    csrf_token: str = Form(...),
     db: Session = Depends(get_db)
 ):
-    existing_incident = get_incident_by_id(db, incident_id)
+    validate_csrf_token(request, csrf_token)
+
+    user = require_staff(request, db)
+
+    if user is None:
+        return RedirectResponse("/login", status_code=303)
+
+    existing_incident = get_incident_by_id(
+        db,
+        incident_id
+    )
 
     if existing_incident is None:
-        return HTMLResponse(
-            content="Incident not found",
-            status_code=404
+        raise HTTPException(
+            status_code=404,
+            detail="Incident not found."
         )
 
     old_status = existing_incident.status
@@ -242,16 +809,17 @@ async def change_incident_status(
             incident_id,
             new_status
         )
+
     except ValueError:
-        return HTMLResponse(
-            content="Invalid status transition",
-            status_code=400
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid status transition."
         )
 
     if incident is None:
-        return HTMLResponse(
-            content="Incident not found",
-            status_code=404
+        raise HTTPException(
+            status_code=404,
+            detail="Incident not found."
         )
 
     # Observer Pattern
@@ -259,7 +827,11 @@ async def change_incident_status(
         db,
         incident_id,
         "Status Changed",
-        f"Status changed from {old_status} to {new_status}."
+        (
+            f"Status changed from {old_status} to "
+            f"{new_status} by {user.username}."
+        ),
+        user_id=user.id
     )
 
     return RedirectResponse(
@@ -267,6 +839,10 @@ async def change_incident_status(
         status_code=303
     )
 
+
+# --------------------------------------------------
+# Health check
+# --------------------------------------------------
 
 @app.get("/health")
 async def health_check():
