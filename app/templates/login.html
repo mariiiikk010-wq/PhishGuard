@@ -155,10 +155,35 @@
             >
 
             <button type="submit">Sign In</button>
+        
+        </form>
+
+        <div class="bottom" style="margin-top: 18px;">
+            Didn't receive your verification email?
+        </div>
+
+        <form action="/resend-verification" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+            <label for="verification-email">Email address</label>
+            <input
+                type="email"
+                id="verification-email"
+                name="email"
+                maxlength="255"
+                autocomplete="email"
+                placeholder="Enter your registered email"
+                required
+            >
+
+            <button type="submit" style="margin-top: 12px;">
+                Resend verification email
+            </button>
         </form>
 
         <div class="bottom">
             Don't have an account?
+
             <a href="/register">Create account</a>
         </div>
 
