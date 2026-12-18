@@ -1,0 +1,211 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <link rel="icon" type="image/png" href="/static/favicon.png">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>User Management | PhishGuard</title>
+    <link rel="stylesheet" href="/static/auth.css">
+    <style>
+        .admin-container h1 { color: #f8fafc; }
+        .admin-container {
+            width: min(1100px, 94%);
+            margin: 40px auto;
+        }
+        .admin-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 16px;
+            flex-wrap: wrap;
+            margin-bottom: 25px;
+        }
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 15px;
+            margin-bottom: 25px;
+        }
+        .stat-card, .table-card {
+            background: white;
+            border: 1px solid #e5e7eb;
+            border-radius: 14px;
+            padding: 20px;
+        }
+        .stat-card strong {
+            display: block;
+            font-size: 28px;
+            margin-top: 8px;
+        }
+        .search-form {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        .search-form input {
+            flex: 1;
+            min-width: 0;
+            padding: 12px;
+            border: 1px solid #d1d5db;
+            border-radius: 8px;
+        }
+        .admin-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        .admin-table th, .admin-table td {
+            padding: 14px 10px;
+            border-bottom: 1px solid #e5e7eb;
+            text-align: left;
+            vertical-align: middle;
+        }
+        .admin-table th {
+            color: #64748b;
+            font-size: 12px;
+            text-transform: uppercase;
+        }
+        .admin-table select, .action-button {
+            padding: 9px;
+            border: 1px solid #d1d5db;
+            border-radius: 7px;
+        }
+        .action-button {
+            cursor: pointer;
+            background: #172554;
+            color: white;
+        }
+        .danger-button {
+            background: #991b1b;
+        }
+        .status-active { color: #15803d; font-weight: 600; }
+        .status-inactive { color: #b91c1c; font-weight: 600; }
+        .muted { color: #64748b; font-size: 13px; }
+        .table-scroll { overflow-x: auto; }
+        @media(max-width: 650px) {
+            .stats { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+<main class="admin-container">
+    <header class="admin-header">
+        <img src="/static/logo.png" alt="PhishGuard logo" style="height: 44px; width: auto; max-width: 100%; object-fit: contain;">
+        <div>
+            <h1>User Management</h1>
+            <p class="muted">Manage PhishGuard accounts and permissions.</p>
+        </div>
+        <a href="/">← Back to dashboard</a>
+    </header>
+
+    <section class="stats">
+        <div class="stat-card">
+            <span class="muted">Total users</span>
+            <strong>{{ total_users }}</strong>
+        </div>
+        <div class="stat-card">
+            <span class="muted">Active accounts</span>
+            <strong>{{ active_users }}</strong>
+        </div>
+        <div class="stat-card">
+            <span class="muted">Active administrators</span>
+            <strong>{{ admin_count }}</strong>
+        </div>
+    </section>
+
+    <section class="table-card">
+        <form class="search-form" method="GET" action="/admin/users">
+            <input
+                type="search"
+                name="search"
+                value="{{ search }}"
+                placeholder="Search by username or email..."
+            >
+            <button class="action-button" type="submit">Search</button>
+        </form>
+
+        <div class="table-scroll">
+            <table class="admin-table">
+                <thead>
+                    <tr>
+                        <th>User</th>
+                        <th>Role</th>
+                        <th>Account</th>
+                        <th>Email</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% for account in users %}
+                    <tr>
+                        <td>
+                            <strong>{{ account.username }}</strong>
+                            <div class="muted">ID: {{ account.id }}</div>
+                        </td>
+                        <td>
+                            <form method="POST"
+                                  action="/admin/users/{{ account.id }}/role">
+                                <input type="hidden" name="csrf_token"
+                                       value="{{ csrf_token }}">
+                                <select name="role">
+                                    {% for role in ["Reporter", "Analyst", "Admin"] %}
+                                    <option value="{{ role }}"
+                                        {% if account.role == role %}selected{% endif %}>
+                                        {{ role }}
+                                    </option>
+                                    {% endfor %}
+                                </select>
+                                <button class="action-button" type="submit">
+                                    Save
+                                </button>
+                            </form>
+                        </td>
+                        <td>
+                            {% if account.is_active %}
+                                <span class="status-active">Active</span>
+                            {% else %}
+                                <span class="status-inactive">Inactive</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {{ account.email }}
+                            <div class="muted">
+                                {% if account.email_verified %}
+                                    Verified
+                                {% else %}
+                                    Not verified
+                                {% endif %}
+                            </div>
+                        </td>
+                        <td>
+                            {% if account.id != current_user.id %}
+                            <form method="POST"
+                                  action="/admin/users/{{ account.id }}/status">
+                                <input type="hidden" name="csrf_token"
+                                       value="{{ csrf_token }}">
+                                <button class="action-button danger-button"
+                                        type="submit">
+                                    {% if account.is_active %}
+                                        Deactivate
+                                    {% else %}
+                                        Activate
+                                    {% endif %}
+                                </button>
+                            </form>
+                            {% else %}
+                                <span class="muted">Current account</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% else %}
+                    <tr>
+                        <td colspan="5">No users found.</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+</main>
+</body>
+</html>

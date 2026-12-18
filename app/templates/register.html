@@ -1,0 +1,99 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <link rel="icon" type="image/png" href="/static/favicon.png">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Create Account | PhishGuard</title>
+    <link rel="stylesheet" href="/static/auth.css">
+</head>
+<body>
+    <main class="auth-card">
+        <img class="auth-logo" src="/static/logo.png" alt="PhishGuard logo">
+        <div class="brand">Phish<span>Guard</span></div>
+
+        <h1>Create your account</h1>
+        <p class="subtitle">
+            Join PhishGuard and help protect your university from phishing threats.
+        </p>
+
+        {% if error %}
+            <div class="error">{{ error }}</div>
+        {% endif %}
+
+        <form action="/register" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+            <div class="field">
+                <label for="username">Username</label>
+                <input
+                    type="text"
+                    id="username"
+                    name="username"
+                    minlength="3"
+                    maxlength="50"
+                    autocomplete="username"
+                    placeholder="Choose a username"
+                    required
+                >
+            </div>
+
+            <div class="field">
+                <label for="email">Email address</label>
+                <input
+                    type="email"
+                    id="email"
+                    name="email"
+                    maxlength="255"
+                    autocomplete="email"
+                    placeholder="you@example.com"
+                    required
+                >
+            </div>
+
+            <div class="field">
+                <label for="password">Password</label>
+                <input
+                    type="password"
+                    id="password"
+                    name="password"
+                    minlength="8"
+                    maxlength="128"
+                    autocomplete="new-password"
+                    placeholder="At least 8 characters"
+                    required
+                >
+            </div>
+
+            <div class="field">
+                <label for="confirm_password">Confirm password</label>
+                <input
+                    type="password"
+                    id="confirm_password"
+                    name="confirm_password"
+                    minlength="8"
+                    maxlength="128"
+                    autocomplete="new-password"
+                    placeholder="Enter your password again"
+                    required
+                >
+            </div>
+
+            <button type="submit">Create account</button>
+        </form>
+
+        <div class="notice">
+            New accounts receive the <strong>Reporter</strong> role.
+            Analyst and Admin permissions are assigned separately.
+        </div>
+
+        <div class="footer-text">
+            Already have an account?
+            <a class="secondary-link" href="/login">Sign in</a>
+        </div>
+
+        <a class="secondary-link" href="/">← Back to Dashboard</a>
+    </main>
+</body>
+</html>

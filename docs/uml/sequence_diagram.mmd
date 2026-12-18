@@ -1,0 +1,39 @@
+sequenceDiagram
+    autonumber
+    actor User
+    participant Browser
+    participant Main as FastAPI submit_report()
+    participant Factory as get_analyzer_creator()
+    participant Creator as EmailAnalyzerCreator / UrlAnalyzerCreator
+    participant Decorator as AuditDecorator
+    participant Analyzer as EmailAnalyzer / UrlAnalyzer
+    participant Events as IncidentEventManager
+    participant Audit as AuditLogObserver
+    participant Notify as NotificationObserver
+    participant Template as app/templates/result.html
+
+    User->>Browser: Submit title, report type, and content
+    Browser->>Main: POST /report
+    Main->>Main: Validate title, content, and report type
+    Main->>Factory: get_analyzer_creator(report_type)
+    Factory-->>Main: Concrete creator
+    Main->>Creator: create_analyzer()
+    Creator-->>Main: Concrete analyzer
+    Main->>Decorator: AuditDecorator(analyzer)
+    Main->>Decorator: analyze(content)
+    Decorator->>Analyzer: analyze(content)
+    Analyzer-->>Decorator: AnalysisResult(score, level, reasons)
+    Decorator->>Decorator: Log analyzer, score, level, and execution time
+    Decorator-->>Main: AnalysisResult
+    Main->>Main: Create and save Incident
+    Main->>Events: publish_incident_event(..., "Incident Created", ...)
+    Events->>Audit: update(event)
+    Audit->>Audit: Save AuditLog record
+    Events->>Notify: update(event)
+    Notify->>Notify: Write notification to application log
+    Main->>Template: Render incident and analysis result
+    Template-->>Browser: HTML result page
+    Browser-->>User: Display risk assessment
+
+    Note over Main,Events: Comment Added and Status Changed events are also published by their respective incident routes.
+    Note over Decorator,Analyzer: AnalysisContext (Strategy) is implemented separately and is not called by the current submit_report() route.

@@ -1,0 +1,54 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <link rel="icon" type="image/png" href="/static/favicon.png">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Verify Your Email | PhishGuard</title>
+    <link rel="stylesheet" href="/static/auth.css">
+</head>
+<body>
+    <main class="auth-card">
+        <div class="brand">Phish<span>Guard</span></div>
+
+        <div class="auth-icon">✉</div>
+
+        <h1>Check your inbox</h1>
+        <p class="subtitle">
+            One more step before you can start using PhishGuard.
+            We've sent a verification link to:
+        </p>
+
+        <div class="email-address">{{ email }}</div>
+
+        <p class="subtitle">
+            Open the email and click the verification link to activate your account.
+            The link expires in <strong>30 minutes</strong>.
+        </p>
+
+        {% if message %}
+            <div class="message">{{ message }}</div>
+        {% endif %}
+
+        {% if error %}
+            <div class="error">{{ error }}</div>
+        {% endif %}
+
+        <form method="POST" action="/resend-verification">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="email" value="{{ email }}">
+
+            <button type="submit">Resend verification email</button>
+        </form>
+
+        <a class="secondary-link" href="/login">
+            Already verified? Sign in
+        </a>
+
+        <div class="footer-text">
+            Didn't receive the email? Check your spam folder.
+        </div>
+    </main>
+</body>
+</html>
