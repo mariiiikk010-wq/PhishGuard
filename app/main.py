@@ -1,6 +1,7 @@
 
 import logging
-
+from pathlib import Path
+from fastapi.staticfiles import StaticFiles
 from fastapi import (
     FastAPI,
     Request,
@@ -59,8 +60,14 @@ from app.services.email_verification_service import (
 
 Base.metadata.create_all(bind=engine)
 
-app = FastAPI(title="PhishGuard")
+app = FastAPI(title="PhishGuard", docs_url=None, redoc_url=None, openapi_url=None)
+BASE_DIR = Path(__file__).resolve().parent
 
+app.mount(
+    "/static",
+    StaticFiles(directory=BASE_DIR / "static"),
+    name="static"
+)
 app.add_middleware(
     SessionMiddleware,
     secret_key=SESSION_SECRET_KEY,
@@ -70,7 +77,9 @@ app.add_middleware(
     https_only=SESSION_HTTPS_ONLY
 )
 
-templates = Jinja2Templates(directory="app/templates")
+templates = Jinja2Templates(
+    directory=BASE_DIR / "templates"
+)
 
 STAFF_ROLES = ("Analyst", "Admin")
 
@@ -839,6 +848,161 @@ async def change_incident_status(
         status_code=303
     )
 
+
+# --------------------------------------------------
+# Admin Panel — User Management
+# --------------------------------------------------
+
+@app.get("/admin/users", response_class=HTMLResponse)
+async def admin_users(
+    request: Request,
+    search: str = "",
+    db: Session = Depends(get_db)
+):
+    user = require_login(request, db)
+
+    if user is None:
+        return RedirectResponse("/login", status_code=303)
+
+    if user.role != "Admin":
+        raise HTTPException(
+            status_code=403,
+            detail="Administrator access required."
+        )
+
+    query = db.query(User)
+
+    search = search.strip()[:100]
+
+    if search:
+        term = f"%{search}%"
+        query = query.filter(
+            or_(
+                User.username.ilike(term),
+                User.email.ilike(term)
+            )
+        )
+
+    users = query.order_by(User.created_at.desc()).all()
+
+    return templates.TemplateResponse(
+        request=request,
+        name="admin_users.html",
+        context={
+            "current_user": user,
+            "users": users,
+            "search": search,
+            "csrf_token": get_csrf_token(request),
+            "total_users": db.query(User).count(),
+            "active_users": db.query(User).filter(
+                User.is_active.is_(True)
+            ).count(),
+            "admin_count": db.query(User).filter(
+                User.role == "Admin",
+                User.is_active.is_(True)
+            ).count()
+        }
+    )
+
+
+@app.post("/admin/users/{user_id}/role")
+async def update_user_role(
+    request: Request,
+    user_id: int,
+    role: str = Form(...),
+    csrf_token: str = Form(...),
+    db: Session = Depends(get_db)
+):
+    validate_csrf_token(request, csrf_token)
+
+    admin = require_login(request, db)
+
+    if admin is None:
+        return RedirectResponse("/login", status_code=303)
+
+    if admin.role != "Admin":
+        raise HTTPException(status_code=403, detail="Admin access required.")
+
+    target = db.get(User, user_id)
+
+    if target is None:
+        raise HTTPException(status_code=404, detail="User not found.")
+
+    if role not in ("Reporter", "Analyst", "Admin"):
+        raise HTTPException(status_code=400, detail="Invalid role.")
+
+    if target.id == admin.id and role != "Admin":
+        raise HTTPException(
+            status_code=400,
+            detail="You cannot remove your own administrator role."
+        )
+
+    if (
+        target.role == "Admin"
+        and target.is_active
+        and role != "Admin"
+    ):
+        active_admins = db.query(User).filter(
+            User.role == "Admin",
+            User.is_active.is_(True)
+        ).count()
+
+        if active_admins <= 1:
+            raise HTTPException(
+                status_code=400,
+                detail="Cannot demote the last active administrator."
+            )
+
+    target.role = role
+    db.commit()
+
+    return RedirectResponse("/admin/users", status_code=303)
+
+
+@app.post("/admin/users/{user_id}/status")
+async def update_user_status(
+    request: Request,
+    user_id: int,
+    csrf_token: str = Form(...),
+    db: Session = Depends(get_db)
+):
+    validate_csrf_token(request, csrf_token)
+
+    admin = require_login(request, db)
+
+    if admin is None:
+        return RedirectResponse("/login", status_code=303)
+
+    if admin.role != "Admin":
+        raise HTTPException(status_code=403, detail="Admin access required.")
+
+    target = db.get(User, user_id)
+
+    if target is None:
+        raise HTTPException(status_code=404, detail="User not found.")
+
+    if target.id == admin.id:
+        raise HTTPException(
+            status_code=400,
+            detail="You cannot deactivate your own account."
+        )
+
+    if target.is_active and target.role == "Admin":
+        active_admins = db.query(User).filter(
+            User.role == "Admin",
+            User.is_active.is_(True)
+        ).count()
+
+        if active_admins <= 1:
+            raise HTTPException(
+                status_code=400,
+                detail="Cannot deactivate the last active administrator."
+            )
+
+    target.is_active = not target.is_active
+    db.commit()
+
+    return RedirectResponse("/admin/users", status_code=303)
 
 # --------------------------------------------------
 # Health check
