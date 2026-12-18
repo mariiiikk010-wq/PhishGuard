@@ -45,6 +45,7 @@ from app.auth.config import (
 )
 
 from app.auth.security import hash_password, verify_password
+from app.auth.rate_limiter import RateLimiter
 from app.auth.csrf import get_csrf_token, validate_csrf_token
 
 # Email verification
@@ -61,6 +62,8 @@ from app.services.email_verification_service import (
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title="PhishGuard", docs_url=None, redoc_url=None, openapi_url=None)
+login_limiter = RateLimiter()
+resend_limiter = RateLimiter()
 BASE_DIR = Path(__file__).resolve().parent
 
 app.mount(
@@ -76,13 +79,56 @@ app.add_middleware(
     same_site="lax",
     https_only=SESSION_HTTPS_ONLY
 )
+# --------------------------------------------------
+# Security Headers
+# --------------------------------------------------
 
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; "
+        "script-src 'self'; "
+        "style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data:; "
+        "font-src 'self' data:; "
+        "object-src 'none'; "
+        "base-uri 'self'; "
+        "form-action 'self'; "
+        "frame-ancestors 'none'"
+    )
+
+    response.headers["Permissions-Policy"] = (
+        "camera=(), microphone=(), geolocation=()"
+    )
+
+    return response
 templates = Jinja2Templates(
     directory=BASE_DIR / "templates"
 )
 
 STAFF_ROLES = ("Analyst", "Admin")
+# --------------------------------------------------
+# Security Headers
+# --------------------------------------------------
 
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = (
+        "camera=(), microphone=(), geolocation=()"
+    )
+
+    return response
 
 # --------------------------------------------------
 # Helper functions
@@ -222,6 +268,29 @@ async def register(
     csrf_token: str = Form(...),
     db: Session = Depends(get_db)
 ):
+    client_ip = (
+        request.client.host
+        if request.client
+        else "unknown"
+    )
+
+    if not login_limiter.is_allowed(
+        client_ip,
+        limit=5,
+        window_seconds=60
+    ):
+        return templates.TemplateResponse(
+            request=request,
+            name="login.html",
+            context={
+                "error": "Too many login attempts. Please try again in 60 seconds.",
+                "current_user": None,
+                "csrf_token": get_csrf_token(request)
+            },
+            status_code=429,
+            headers={"Retry-After": "60"}
+        )
+
     validate_csrf_token(request, csrf_token)
 
     username = username.strip()
@@ -395,6 +464,31 @@ async def resend_verification(
     csrf_token: str = Form(...),
     db: Session = Depends(get_db)
 ):
+    client_ip = (
+        request.client.host
+        if request.client
+        else "unknown"
+    )
+
+    if not resend_limiter.is_allowed(
+        client_ip,
+        limit=3,
+        window_seconds=900
+    ):
+        return templates.TemplateResponse(
+            request=request,
+            name="verify_pending.html",
+            context={
+                "email": email.strip().lower(),
+                "message": None,
+                "error": "Too many requests. Please try again in 15 minutes.",
+                "current_user": None,
+                "csrf_token": get_csrf_token(request)
+            },
+            status_code=429,
+            headers={"Retry-After": "900"}
+        )
+
     validate_csrf_token(request, csrf_token)
 
     email = email.strip().lower()
@@ -455,6 +549,29 @@ async def login(
     csrf_token: str = Form(...),
     db: Session = Depends(get_db)
 ):
+    client_ip = (
+        request.client.host
+        if request.client
+        else "unknown"
+    )
+
+    if not login_limiter.is_allowed(
+        client_ip,
+        limit=5,
+        window_seconds=60
+    ):
+        return templates.TemplateResponse(
+            request=request,
+            name="login.html",
+            context={
+                "error": "Too many login attempts. Please try again in 60 seconds.",
+                "current_user": None,
+                "csrf_token": get_csrf_token(request)
+            },
+            status_code=429,
+            headers={"Retry-After": "60"}
+        )
+
     validate_csrf_token(request, csrf_token)
 
     username = username.strip()
