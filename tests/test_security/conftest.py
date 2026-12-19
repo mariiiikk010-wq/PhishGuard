@@ -50,3 +50,52 @@ def logged_in_client(client, db, get_token):
     )
     assert response.status_code == 303
     return client
+
+
+@pytest.fixture(autouse=True)
+def reset_rate_limiters():
+    from app.main import login_limiter, resend_limiter
+
+    login_limiter.reset()
+    resend_limiter.reset()
+    yield
+    login_limiter.reset()
+    resend_limiter.reset()
+    
+
+@pytest.fixture
+def make_user(db):
+    def _make(role="Reporter", username=None):
+        suffix = uuid.uuid4().hex[:8]
+        user = User(
+            username=username or f"u_{suffix}",
+            email=f"u_{suffix}@example.com",
+            hashed_password=hash_password(PASSWORD),
+            role=role,
+            is_active=True,
+            email_verified=True,
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+        return user
+
+    return _make
+
+
+@pytest.fixture
+def login_as(client, get_token):
+    def _login(user):
+        response = client.post(
+            "/login",
+            data={
+                "username": user.username,
+                "password": PASSWORD,
+                "csrf_token": get_token(),
+            },
+            follow_redirects=False,
+        )
+        assert response.status_code == 303
+        return client
+
+    return _login
