@@ -1,6 +1,7 @@
 
 import logging
 from pathlib import Path
+
 from fastapi.staticfiles import StaticFiles
 from fastapi import (
     FastAPI,
@@ -18,41 +19,49 @@ from sqlalchemy.exc import IntegrityError
 
 from starlette.middleware.sessions import SessionMiddleware
 
+# Database
 from app.database.database import Base, engine, get_db
 
+# Models
 from app.models.user import User
 from app.models.incident import Incident
 from app.models.comment import IncidentComment
 from app.models.audit_log import AuditLog
 from app.models.email_verification import EmailVerificationToken
+from app.models.password_reset import PasswordResetToken
 
+# Services
 from app.services.incident_service import (
     get_incident_by_id,
     update_incident_status
 )
+from app.services.email_verification_service import (
+    send_verification_link,
+    verify_email_token
+)
+from app.services.password_reset_service import (
+    send_password_reset_link,
+    get_valid_password_reset_token,
+    reset_user_password
+)
 
 # Design Patterns
-from app.patterns.incident_observer import publish_incident_event
+from app.analysis.risk_scorer import AnalysisContext
 from app.patterns.analyzer_factory import get_analyzer_creator
 from app.patterns.audit_decorator import AuditDecorator
+from app.patterns.incident_observer import publish_incident_event
 
-# Authentication
+# Authentication and Security
 from app.auth.config import (
     SESSION_SECRET_KEY,
     SESSION_COOKIE_NAME,
     SESSION_MAX_AGE,
     SESSION_HTTPS_ONLY
 )
-
 from app.auth.security import hash_password, verify_password
 from app.auth.rate_limiter import RateLimiter
 from app.auth.csrf import get_csrf_token, validate_csrf_token
 
-# Email verification
-from app.services.email_verification_service import (
-    send_verification_link,
-    verify_email_token
-)
 
 
 # --------------------------------------------------
@@ -61,9 +70,16 @@ from app.services.email_verification_service import (
 
 Base.metadata.create_all(bind=engine)
 
-app = FastAPI(title="PhishGuard", docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(
+    title="PhishGuard",
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None
+)
+
 login_limiter = RateLimiter()
 resend_limiter = RateLimiter()
+password_reset_limiter = RateLimiter()
 BASE_DIR = Path(__file__).resolve().parent
 
 app.mount(
@@ -71,6 +87,7 @@ app.mount(
     StaticFiles(directory=BASE_DIR / "static"),
     name="static"
 )
+
 app.add_middleware(
     SessionMiddleware,
     secret_key=SESSION_SECRET_KEY,
@@ -79,6 +96,11 @@ app.add_middleware(
     same_site="lax",
     https_only=SESSION_HTTPS_ONLY
 )
+
+templates = Jinja2Templates(directory=BASE_DIR / "templates")
+STAFF_ROLES = ("Analyst", "Admin")
+
+
 # --------------------------------------------------
 # Security Headers
 # --------------------------------------------------
@@ -108,27 +130,7 @@ async def add_security_headers(request: Request, call_next):
     )
 
     return response
-templates = Jinja2Templates(
-    directory=BASE_DIR / "templates"
-)
 
-STAFF_ROLES = ("Analyst", "Admin")
-# --------------------------------------------------
-# Security Headers
-# --------------------------------------------------
-
-@app.middleware("http")
-async def add_security_headers(request: Request, call_next):
-    response = await call_next(request)
-
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["X-Frame-Options"] = "DENY"
-    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-    response.headers["Permissions-Policy"] = (
-        "camera=(), microphone=(), geolocation=()"
-    )
-
-    return response
 
 # --------------------------------------------------
 # Helper functions
@@ -181,12 +183,7 @@ def render_auth_page(
 
 
 def require_login(request: Request, db: Session):
-    user = get_logged_in_user(request, db)
-
-    if user is None:
-        return None
-
-    return user
+    return get_logged_in_user(request, db)
 
 
 def require_staff(request: Request, db: Session):
@@ -364,7 +361,6 @@ async def register(
             status_code=400
         )
 
-    # Send verification email.
     try:
         send_verification_link(db, user)
 
@@ -498,18 +494,13 @@ async def resend_verification(
         "a new verification email will be sent."
     )
 
-    user = db.query(User).filter(
-        User.email == email
-    ).first()
+    user = db.query(User).filter(User.email == email).first()
 
     if user and not user.email_verified:
         try:
             send_verification_link(db, user)
-
         except Exception:
-            logging.exception(
-                "Failed to resend verification email."
-            )
+            logging.exception("Failed to resend verification email.")
 
     return templates.TemplateResponse(
         request=request,
@@ -523,7 +514,210 @@ async def resend_verification(
         }
     )
 
+# --------------------------------------------------
+# Password reset
+# --------------------------------------------------
 
+@app.get("/forgot-password", response_class=HTMLResponse)
+async def forgot_password_page(
+    request: Request,
+    db: Session = Depends(get_db)
+):
+    return render_auth_page(
+        request,
+        db,
+        "forgot_password.html",
+        {
+            "error": None,
+            "message": None,
+            "email": ""
+        }
+    )
+
+
+@app.post("/forgot-password", response_class=HTMLResponse)
+async def forgot_password(
+    request: Request,
+    email: str = Form(...),
+    csrf_token: str = Form(...),
+    db: Session = Depends(get_db)
+):
+    validate_csrf_token(request, csrf_token)
+
+    client_ip = (
+        request.client.host
+        if request.client
+        else "unknown"
+    )
+
+    if not password_reset_limiter.is_allowed(
+        client_ip,
+        limit=3,
+        window_seconds=900
+    ):
+        return templates.TemplateResponse(
+            request=request,
+            name="forgot_password.html",
+            context={
+                "email": email.strip().lower(),
+                "message": None,
+                "error": (
+                    "Too many requests. "
+                    "Please try again in 15 minutes."
+                ),
+                "current_user": None,
+                "csrf_token": get_csrf_token(request)
+            },
+            status_code=429,
+            headers={"Retry-After": "900"}
+        )
+
+    email = email.strip().lower()
+
+    message = (
+        "If an account with that email exists, "
+        "a password reset link will be sent."
+    )
+
+    user = db.query(User).filter(
+        User.email == email
+    ).first()
+
+    if (
+        user
+        and user.is_active
+        and user.email_verified
+    ):
+        try:
+            send_password_reset_link(db, user)
+        except Exception:
+            logging.exception(
+                "Failed to send password reset email."
+            )
+
+    return templates.TemplateResponse(
+        request=request,
+        name="forgot_password.html",
+        context={
+            "email": email,
+            "message": message,
+            "error": None,
+            "current_user": None,
+            "csrf_token": get_csrf_token(request)
+        }
+    )
+
+
+@app.get("/reset-password", response_class=HTMLResponse)
+async def reset_password_page(
+    request: Request,
+    token: str = "",
+    db: Session = Depends(get_db)
+):
+    valid_token = get_valid_password_reset_token(
+        db,
+        token
+    )
+
+    response = templates.TemplateResponse(
+        request=request,
+        name="reset_password.html",
+        context={
+            "token": token if valid_token else "",
+            "valid_token": valid_token is not None,
+            "error": None,
+            "success": None,
+            "current_user": None,
+            "csrf_token": get_csrf_token(request)
+        },
+        headers={
+            "Referrer-Policy": "no-referrer",
+            "Cache-Control": "no-store"
+        }
+    )
+
+    return response
+
+
+@app.post("/reset-password", response_class=HTMLResponse)
+async def reset_password(
+    request: Request,
+    token: str = Form(...),
+    new_password: str = Form(...),
+    confirm_password: str = Form(...),
+    csrf_token: str = Form(...),
+    db: Session = Depends(get_db)
+):
+    validate_csrf_token(request, csrf_token)
+
+    error = None
+
+    if len(new_password) < 8:
+        error = "Password must contain at least 8 characters."
+    elif len(new_password) > 128:
+        error = "Password must not exceed 128 characters."
+    elif new_password != confirm_password:
+        error = "Passwords do not match."
+
+    if error:
+        valid_token = get_valid_password_reset_token(
+            db,
+            token
+        )
+
+        return templates.TemplateResponse(
+            request=request,
+            name="reset_password.html",
+            context={
+                "token": token if valid_token else "",
+                "valid_token": valid_token is not None,
+                "error": error,
+                "success": None,
+                "current_user": None,
+                "csrf_token": get_csrf_token(request)
+            },
+            status_code=400,
+            headers={
+                "Referrer-Policy": "no-referrer",
+                "Cache-Control": "no-store"
+            }
+        )
+
+    success = reset_user_password(
+        db,
+        token,
+        new_password
+    )
+
+    if not success:
+        return templates.TemplateResponse(
+            request=request,
+            name="reset_password.html",
+            context={
+                "token": "",
+                "valid_token": False,
+                "error": (
+                    "This password reset link is invalid, "
+                    "expired, or has already been used. "
+                    "Please request a new one."
+                ),
+                "success": None,
+                "current_user": None,
+                "csrf_token": get_csrf_token(request)
+            },
+            status_code=400,
+            headers={
+                "Referrer-Policy": "no-referrer",
+                "Cache-Control": "no-store"
+            }
+        )
+
+    request.session.clear()
+
+    return RedirectResponse(
+        "/login?password_reset=success",
+        status_code=303
+    )
 # --------------------------------------------------
 # Login
 # --------------------------------------------------
@@ -533,13 +727,19 @@ async def login_page(
     request: Request,
     db: Session = Depends(get_db)
 ):
+    password_reset_success = (
+        request.query_params.get("password_reset") == "success"
+    )
+
     return render_auth_page(
         request,
         db,
         "login.html",
-        {"error": None}
+        {
+            "error": None,
+            "password_reset_success": password_reset_success
+        }
     )
-
 
 @app.post("/login", response_class=HTMLResponse)
 async def login(
@@ -599,7 +799,6 @@ async def login(
             status_code=401
         )
 
-    # Email must be verified before login.
     if not user.email_verified:
         return templates.TemplateResponse(
             request=request,
@@ -631,9 +830,7 @@ async def logout(
     csrf_token: str = Form(...)
 ):
     validate_csrf_token(request, csrf_token)
-
     request.session.clear()
-
     return RedirectResponse("/login", status_code=303)
 
 
@@ -684,15 +881,13 @@ async def submit_report(
             detail="Invalid report type."
         )
 
-    # Factory Method Pattern
     creator = get_analyzer_creator(report_type)
     analyzer = creator.create_analyzer()
 
-    # Decorator Pattern
     audited_analyzer = AuditDecorator(analyzer)
 
-    analysis_result = audited_analyzer.analyze(content)
-
+    analysis_context = AnalysisContext(audited_analyzer)
+    analysis_result = analysis_context.run(content)
     new_incident = Incident(
         user_id=user.id,
         title=title,
@@ -705,7 +900,6 @@ async def submit_report(
     db.commit()
     db.refresh(new_incident)
 
-    # Observer Pattern
     publish_incident_event(
         db,
         new_incident.id,
@@ -749,9 +943,7 @@ async def view_reports(
     query = db.query(Incident)
 
     if user.role == "Reporter":
-        query = query.filter(
-            Incident.user_id == user.id
-        )
+        query = query.filter(Incident.user_id == user.id)
 
     elif user.role not in STAFF_ROLES:
         raise HTTPException(
@@ -759,15 +951,34 @@ async def view_reports(
             detail="Access denied."
         )
 
-    incidents = query.order_by(
-        Incident.created_at.desc()
-    ).all()
+    incidents = query.order_by(Incident.created_at.desc()).all()
+
+    # Reporter identity is loaded only for staff roles.
+    # Reporters never receive other users' contact information.
+    reporters = {}
+
+    if user.role in STAFF_ROLES:
+        reporter_ids = {
+            incident.user_id
+            for incident in incidents
+            if incident.user_id is not None
+        }
+
+        if reporter_ids:
+            reporter_users = db.query(User).filter(
+                User.id.in_(reporter_ids)
+            ).all()
+            reporters = {
+                reporter_user.id: reporter_user
+                for reporter_user in reporter_users
+            }
 
     return templates.TemplateResponse(
         request=request,
         name="my_reports.html",
         context={
             "incidents": incidents,
+            "reporters": reporters,
             "current_user": user,
             "csrf_token": get_csrf_token(request)
         }
@@ -801,31 +1012,29 @@ async def view_incident(
 
     comments = (
         db.query(IncidentComment)
-        .filter(
-            IncidentComment.incident_id == incident_id
-        )
-        .order_by(
-            IncidentComment.created_at.desc()
-        )
+        .filter(IncidentComment.incident_id == incident_id)
+        .order_by(IncidentComment.created_at.desc())
         .all()
     )
 
     audit_logs = (
         db.query(AuditLog)
-        .filter(
-            AuditLog.incident_id == incident_id
-        )
-        .order_by(
-            AuditLog.created_at.desc()
-        )
+        .filter(AuditLog.incident_id == incident_id)
+        .order_by(AuditLog.created_at.desc())
         .all()
     )
+
+    # Only Analyst/Admin receive the reporter object in template context.
+    reporter = None
+    if user.role in STAFF_ROLES and incident.user_id is not None:
+        reporter = db.get(User, incident.user_id)
 
     return templates.TemplateResponse(
         request=request,
         name="incident_detail.html",
         context={
             "incident": incident,
+            "reporter": reporter,
             "comments": comments,
             "audit_logs": audit_logs,
             "current_user": user,
@@ -882,7 +1091,6 @@ async def add_incident_comment(
     db.add(comment)
     db.commit()
 
-    # Observer Pattern
     publish_incident_event(
         db,
         incident_id,
@@ -916,10 +1124,7 @@ async def change_incident_status(
     if user is None:
         return RedirectResponse("/login", status_code=303)
 
-    existing_incident = get_incident_by_id(
-        db,
-        incident_id
-    )
+    existing_incident = get_incident_by_id(db, incident_id)
 
     if existing_incident is None:
         raise HTTPException(
@@ -935,7 +1140,6 @@ async def change_incident_status(
             incident_id,
             new_status
         )
-
     except ValueError:
         raise HTTPException(
             status_code=400,
@@ -948,7 +1152,6 @@ async def change_incident_status(
             detail="Incident not found."
         )
 
-    # Observer Pattern
     publish_incident_event(
         db,
         incident_id,
@@ -988,7 +1191,6 @@ async def admin_users(
         )
 
     query = db.query(User)
-
     search = search.strip()[:100]
 
     if search:
@@ -1038,15 +1240,24 @@ async def update_user_role(
         return RedirectResponse("/login", status_code=303)
 
     if admin.role != "Admin":
-        raise HTTPException(status_code=403, detail="Admin access required.")
+        raise HTTPException(
+            status_code=403,
+            detail="Admin access required."
+        )
 
     target = db.get(User, user_id)
 
     if target is None:
-        raise HTTPException(status_code=404, detail="User not found.")
+        raise HTTPException(
+            status_code=404,
+            detail="User not found."
+        )
 
     if role not in ("Reporter", "Analyst", "Admin"):
-        raise HTTPException(status_code=400, detail="Invalid role.")
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid role."
+        )
 
     if target.id == admin.id and role != "Admin":
         raise HTTPException(
@@ -1091,12 +1302,18 @@ async def update_user_status(
         return RedirectResponse("/login", status_code=303)
 
     if admin.role != "Admin":
-        raise HTTPException(status_code=403, detail="Admin access required.")
+        raise HTTPException(
+            status_code=403,
+            detail="Admin access required."
+        )
 
     target = db.get(User, user_id)
 
     if target is None:
-        raise HTTPException(status_code=404, detail="User not found.")
+        raise HTTPException(
+            status_code=404,
+            detail="User not found."
+        )
 
     if target.id == admin.id:
         raise HTTPException(
@@ -1120,6 +1337,7 @@ async def update_user_status(
     db.commit()
 
     return RedirectResponse("/admin/users", status_code=303)
+
 
 # --------------------------------------------------
 # Health check

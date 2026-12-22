@@ -33,7 +33,8 @@ import app.models
 from app.main import (
     app,
     login_limiter,
-    resend_limiter
+    resend_limiter,
+    password_reset_limiter
 )
 
 # Use the test database for application requests.
@@ -49,11 +50,11 @@ app.dependency_overrides[get_db] = override_get_db
 
 
 # Reset database tables before every test.
-
 @pytest.fixture(autouse=True)
 def clean_database():
     login_limiter.reset()
     resend_limiter.reset()
+    password_reset_limiter.reset()
 
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
@@ -64,6 +65,8 @@ def clean_database():
 
     login_limiter.reset()
     resend_limiter.reset()
+    password_reset_limiter.reset()
+
 
 # Database session for tests.
 @pytest.fixture
