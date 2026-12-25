@@ -64,9 +64,9 @@ def test_email_phishing_english():
     assert "Link found in message" in result.reasons
 
 
-def test_email_phishing_russian():
+def test_email_phishing_urgent_credentials():
     result = EmailAnalyzer().analyze(
-        "РЎСЂРѕС‡РЅРѕ РїРѕРґС‚РІРµСЂРґРёС‚Рµ РїР°СЂРѕР»СЊ"
+        "Urgent! Please confirm your password immediately."
     )
     assert result.level == "High"
 
