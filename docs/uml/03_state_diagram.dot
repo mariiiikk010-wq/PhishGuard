@@ -1,0 +1,13 @@
+
+digraph G {
+ graph [rankdir=LR,bgcolor="white",pad="0.35",nodesep="0.65",ranksep="0.7",splines=polyline,fontname="Arial",label="State Diagram — Incident Status",labelloc=t,fontsize=20];
+ node [shape=box,style="rounded,filled",fontname="Arial",fontsize=11,margin="0.18,0.12",color="#64748B"];
+ edge [fontname="Arial",fontsize=9,color="#334155",arrowsize=0.8];
+ Start [shape=circle,label="",width=0.18,height=0.18,fillcolor="#0F172A",color="#0F172A"];
+ New [label="New",fillcolor="#DBEAFE"]; Review [label="Under Review",fillcolor="#FEF3C7"];
+ Resolved [label="Resolved",fillcolor="#DCFCE7"];
+ Start -> New; New -> Review [label="move_to('Under Review')"];
+ Review -> New [label="move_to('New')"]; Review -> Resolved [label="move_to('Resolved')"];
+ New -> New [style=dashed,color="#DC2626",fontcolor="#B91C1C",label="Other transitions rejected"];
+ Resolved -> Resolved [style=dashed,color="#DC2626",fontcolor="#B91C1C",label="Any change rejected"];
+}

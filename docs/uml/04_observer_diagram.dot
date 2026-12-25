@@ -1,0 +1,18 @@
+
+digraph G {
+ graph [rankdir=TB,bgcolor="white",pad="0.35",nodesep="0.5",ranksep="0.55",splines=polyline,fontname="Arial",label="Observer Pattern — Incident Event Notification",labelloc=t,fontsize=20];
+ node [shape=box,style="rounded,filled",fontname="Arial",fontsize=10,margin="0.15,0.1",color="#64748B"];
+ edge [fontname="Arial",fontsize=9,color="#334155",arrowsize=0.75];
+ Publish [label="publish_incident_event(...)",fillcolor="#DBEAFE"];
+ Event [label="IncidentEvent\nincident_id, action, details\ndb, user_id",fillcolor="#E0F2FE"];
+ Manager [label="IncidentEventManager\nattach() / detach() / notify()",fillcolor="#DCFCE7"];
+ Observer [label="Observer (abstract)\nupdate(event)",fillcolor="#DCFCE7"];
+ Audit [label="AuditLogObserver\nupdate(event)",fillcolor="#F0FDF4"];
+ Notify [label="NotificationObserver\nupdate(event)",fillcolor="#F0FDF4"];
+ DB [label="Database: AuditLog\nadd() + commit()",fillcolor="#F1F5F9"];
+ Log [label="Application log\nlogging.info(...)",fillcolor="#F1F5F9"];
+ Publish -> Event [label="creates"]; Event -> Manager [label="notifies"];
+ Manager -> Observer [label="registered observers"];
+ Observer -> Audit [style=dashed,label="implemented by"]; Observer -> Notify [style=dashed];
+ Audit -> DB [label="persists event"]; Notify -> Log [label="writes message"];
+}

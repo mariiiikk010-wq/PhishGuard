@@ -1,0 +1,123 @@
+classDiagram
+direction TB
+
+class BaseAnalyzer {
+  <<abstract>>
+  +analyze(content) AnalysisResult
+}
+class EmailAnalyzer {
+  +analyze(content) AnalysisResult
+}
+class UrlAnalyzer {
+  +analyze(content) AnalysisResult
+}
+BaseAnalyzer <|-- EmailAnalyzer
+BaseAnalyzer <|-- UrlAnalyzer
+
+class AnalyzerCreator {
+  <<abstract>>
+  +create_analyzer() BaseAnalyzer
+}
+class EmailAnalyzerCreator {
+  +create_analyzer() BaseAnalyzer
+}
+class UrlAnalyzerCreator {
+  +create_analyzer() BaseAnalyzer
+}
+AnalyzerCreator <|-- EmailAnalyzerCreator
+AnalyzerCreator <|-- UrlAnalyzerCreator
+EmailAnalyzerCreator ..> EmailAnalyzer : creates
+UrlAnalyzerCreator ..> UrlAnalyzer : creates
+
+class AuditDecorator {
+  -_analyzer: BaseAnalyzer
+  +analyze(content) AnalysisResult
+}
+BaseAnalyzer <|-- AuditDecorator
+AuditDecorator o-- BaseAnalyzer : wraps
+
+class AnalysisContext {
+  -_analyzer: BaseAnalyzer
+  +set_analyzer(analyzer)
+  +run(content) AnalysisResult
+}
+AnalysisContext o-- BaseAnalyzer : uses
+
+class AnalysisResult {
+  +score: int
+  +level: str
+  +reasons: list
+}
+BaseAnalyzer ..> AnalysisResult : returns
+AnalysisContext ..> AnalysisResult : returns
+
+class IncidentEvent {
+  +incident_id: int
+  +action: str
+  +details: str
+  +db: object
+  +user_id: int or None
+}
+class Observer {
+  <<abstract>>
+  +update(event)
+}
+class IncidentEventManager {
+  -_observers: list
+  +attach(observer)
+  +detach(observer)
+  +notify(event)
+}
+class AuditLogObserver {
+  +update(event)
+}
+class NotificationObserver {
+  +update(event)
+}
+Observer <|-- AuditLogObserver
+Observer <|-- NotificationObserver
+IncidentEventManager o-- Observer : manages
+IncidentEventManager ..> IncidentEvent : notifies
+AuditLogObserver ..> IncidentEvent : receives
+NotificationObserver ..> IncidentEvent : receives
+
+class AuditLog {
+  +incident_id
+  +user_id
+  +action
+  +details
+}
+AuditLogObserver ..> AuditLog : creates
+
+class IncidentState {
+  <<abstract>>
+  +move_to(new_status)
+}
+class NewState {
+  +move_to(new_status)
+}
+class UnderReviewState {
+  +move_to(new_status)
+}
+class ResolvedState {
+  +move_to(new_status)
+}
+class IncidentStatus {
+  +state: IncidentState
+  +change_status(new_status)
+}
+IncidentState <|-- NewState
+IncidentState <|-- UnderReviewState
+IncidentState <|-- ResolvedState
+IncidentStatus o-- IncidentState : current state
+
+class Incident {
+  +id
+  +title
+  +report_type
+  +content
+  +status
+  +risk_level
+}
+IncidentStatus ..> Incident : status validation is used by service
+

@@ -1,0 +1,12 @@
+flowchart TB
+Publisher["publish_incident_event(...)"] --> Event["IncidentEvent<br/>incident_id, action, details<br/>db, user_id"]
+Event --> Manager["IncidentEventManager<br/>attach / detach / notify"]
+Manager --> Audit["AuditLogObserver<br/>update(event)"]
+Manager --> Notification["NotificationObserver<br/>update(event)"]
+Audit --> AuditDB[("Database: AuditLog<br/>add() + commit()")]
+Notification --> AppLog[("Application log<br/>logging.info(...)")]
+
+Observer["Observer abstract interface<br/>update(event)"]
+Observer -. implemented by .-> Audit
+Observer -. implemented by .-> Notification
+

@@ -1,0 +1,24 @@
+sequenceDiagram
+participant Main as FastAPI /report
+participant Selector as get_analyzer_creator(report_type)
+participant EmailCreator as EmailAnalyzerCreator
+participant UrlCreator as UrlAnalyzerCreator
+participant Email as EmailAnalyzer
+participant Url as UrlAnalyzer
+
+alt report_type == "email"
+  Main->>Selector: get_analyzer_creator("email")
+  Selector-->>Main: EmailAnalyzerCreator
+  Main->>EmailCreator: create_analyzer()
+  EmailCreator->>Email: instantiate
+  Email-->>Main: EmailAnalyzer instance
+else report_type == "url"
+  Main->>Selector: get_analyzer_creator("url")
+  Selector-->>Main: UrlAnalyzerCreator
+  Main->>UrlCreator: create_analyzer()
+  UrlCreator->>Url: instantiate
+  Url-->>Main: UrlAnalyzer instance
+else unsupported type
+  Selector-->>Main: raise ValueError
+end
+

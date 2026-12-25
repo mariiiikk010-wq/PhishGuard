@@ -1,0 +1,40 @@
+
+digraph G {
+ graph [rankdir=TB, bgcolor="white", pad="0.25", nodesep="0.24", ranksep="0.42", splines=polyline, fontname="Arial", label="PhishGuard — UML Class Diagram", labelloc=t, fontsize=22];
+ node [shape=plain, fontname="Arial"]; edge [fontname="Arial", fontsize=8, color="#475569", arrowsize=0.65];
+ Base [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5"><TR><TD BGCOLOR="#DBEAFE"><B>&lt;&lt;abstract&gt;&gt; BaseAnalyzer</B></TD></TR><TR><TD ALIGN="LEFT">+ analyze(content): AnalysisResult</TD></TR></TABLE>>];
+ Email [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5"><TR><TD BGCOLOR="#EFF6FF"><B>EmailAnalyzer</B></TD></TR><TR><TD ALIGN="LEFT">+ analyze(content): AnalysisResult</TD></TR></TABLE>>];
+ URL [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5"><TR><TD BGCOLOR="#EFF6FF"><B>UrlAnalyzer</B></TD></TR><TR><TD ALIGN="LEFT">+ analyze(content): AnalysisResult</TD></TR></TABLE>>];
+ Creator [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5"><TR><TD BGCOLOR="#DBEAFE"><B>&lt;&lt;abstract&gt;&gt; AnalyzerCreator</B></TD></TR><TR><TD ALIGN="LEFT">+ create_analyzer(): BaseAnalyzer</TD></TR></TABLE>>];
+ EC [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5"><TR><TD BGCOLOR="#EFF6FF"><B>EmailAnalyzerCreator</B></TD></TR><TR><TD ALIGN="LEFT">+ create_analyzer(): BaseAnalyzer</TD></TR></TABLE>>];
+ UC [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5"><TR><TD BGCOLOR="#EFF6FF"><B>UrlAnalyzerCreator</B></TD></TR><TR><TD ALIGN="LEFT">+ create_analyzer(): BaseAnalyzer</TD></TR></TABLE>>];
+ Decorator [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5"><TR><TD BGCOLOR="#FEF3C7"><B>AuditDecorator</B></TD></TR><TR><TD ALIGN="LEFT">-_analyzer: BaseAnalyzer<BR/>+analyze(content): AnalysisResult</TD></TR></TABLE>>];
+ Context [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5"><TR><TD BGCOLOR="#FEF3C7"><B>AnalysisContext</B></TD></TR><TR><TD ALIGN="LEFT">-_analyzer: BaseAnalyzer<BR/>+set_analyzer(analyzer)<BR/>+run(content): AnalysisResult</TD></TR></TABLE>>];
+ Result [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5"><TR><TD BGCOLOR="#F1F5F9"><B>AnalysisResult</B></TD></TR><TR><TD ALIGN="LEFT">+score: int<BR/>+level: str<BR/>+reasons: list</TD></TR></TABLE>>];
+ Event [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5"><TR><TD BGCOLOR="#DCFCE7"><B>IncidentEvent</B></TD></TR><TR><TD ALIGN="LEFT">+incident_id: int<BR/>+action: str<BR/>+details: str<BR/>+db: object<BR/>+user_id: int | None</TD></TR></TABLE>>];
+ Obs [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5"><TR><TD BGCOLOR="#DCFCE7"><B>&lt;&lt;abstract&gt;&gt; Observer</B></TD></TR><TR><TD ALIGN="LEFT">+update(event)</TD></TR></TABLE>>];
+ Manager [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5"><TR><TD BGCOLOR="#DCFCE7"><B>IncidentEventManager</B></TD></TR><TR><TD ALIGN="LEFT">-_observers: list<BR/>+attach(observer)<BR/>+detach(observer)<BR/>+notify(event)</TD></TR></TABLE>>];
+ Audit [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5"><TR><TD BGCOLOR="#F0FDF4"><B>AuditLogObserver</B></TD></TR><TR><TD ALIGN="LEFT">+update(event)</TD></TR></TABLE>>];
+ Notify [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5"><TR><TD BGCOLOR="#F0FDF4"><B>NotificationObserver</B></TD></TR><TR><TD ALIGN="LEFT">+update(event)</TD></TR></TABLE>>];
+ AuditLog [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5"><TR><TD BGCOLOR="#F1F5F9"><B>AuditLog</B></TD></TR><TR><TD ALIGN="LEFT">incident_id, user_id<BR/>action, details</TD></TR></TABLE>>];
+ State [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5"><TR><TD BGCOLOR="#FCE7F3"><B>&lt;&lt;abstract&gt;&gt; IncidentState</B></TD></TR><TR><TD ALIGN="LEFT">+move_to(new_status)</TD></TR></TABLE>>];
+ New [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5"><TR><TD BGCOLOR="#FDF2F8"><B>NewState</B></TD></TR><TR><TD ALIGN="LEFT">+move_to(new_status)</TD></TR></TABLE>>];
+ Review [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5"><TR><TD BGCOLOR="#FDF2F8"><B>UnderReviewState</B></TD></TR><TR><TD ALIGN="LEFT">+move_to(new_status)</TD></TR></TABLE>>];
+ Resolved [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5"><TR><TD BGCOLOR="#FDF2F8"><B>ResolvedState</B></TD></TR><TR><TD ALIGN="LEFT">+move_to(new_status)</TD></TR></TABLE>>];
+ Status [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5"><TR><TD BGCOLOR="#FCE7F3"><B>IncidentStatus</B></TD></TR><TR><TD ALIGN="LEFT">+state: IncidentState<BR/>+change_status(new_status)</TD></TR></TABLE>>];
+ Incident [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5"><TR><TD BGCOLOR="#F1F5F9"><B>Incident</B></TD></TR><TR><TD ALIGN="LEFT">id, title, report_type<BR/>content, status, risk_level</TD></TR></TABLE>>];
+ Base -> Email [arrowhead=empty]; Base -> URL [arrowhead=empty];
+ Creator -> EC [arrowhead=empty]; Creator -> UC [arrowhead=empty];
+ EC -> Email [style=dashed,label="creates"]; UC -> URL [style=dashed,label="creates"];
+ Decorator -> Base [dir=both,arrowtail=odiamond,arrowhead=none,label="wraps"];
+ Context -> Base [dir=both,arrowtail=odiamond,arrowhead=none,label="uses"];
+ Base -> Result [style=dashed,label="returns"];
+ Context -> Result [style=dashed,label="returns"];
+ Obs -> Audit [arrowhead=empty]; Obs -> Notify [arrowhead=empty];
+ Manager -> Obs [dir=both,arrowtail=odiamond,arrowhead=none,label="registers"];
+ Manager -> Event [style=dashed,label="notifies"];
+ Audit -> Event [style=dashed,label="receives"]; Notify -> Event [style=dashed,label="receives"];
+ Audit -> AuditLog [style=dashed,label="creates"];
+ State -> New [arrowhead=empty]; State -> Review [arrowhead=empty]; State -> Resolved [arrowhead=empty];
+ Status -> State [dir=both,arrowtail=odiamond,arrowhead=none,label="current state"];
+}

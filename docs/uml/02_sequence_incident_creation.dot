@@ -1,0 +1,38 @@
+digraph G {
+ graph [rankdir=TB,bgcolor="white",pad="0.3",nodesep="0.22",ranksep="0.30",splines=ortho,fontname="Arial",label="Sequence Diagram — Incident Creation",labelloc=t,fontsize=20];
+ node [shape=box,style="rounded,filled",fontname="Arial",fontsize=9,margin="0.12,0.07",color="#64748B"];
+ edge [fontname="Arial",fontsize=8,color="#334155",arrowsize=0.7];
+ User [label="User",fillcolor="#DBEAFE"]; Main [label="FastAPI /report",fillcolor="#E0F2FE"];
+ Factory [label="get_analyzer_creator(report_type)",fillcolor="#FEF3C7"];
+ Creator [label="EmailAnalyzerCreator / UrlAnalyzerCreator",fillcolor="#FEF3C7"];
+ Context [label="AnalysisContext\nStrategy: run(content)",fillcolor="#FDE68A"];
+ Decorator [label="AuditDecorator\nlogging + timing",fillcolor="#FCE7F3"];
+ Analyzer [label="EmailAnalyzer / UrlAnalyzer",fillcolor="#FCE7F3"];
+ DB [label="Database: create and store Incident",fillcolor="#DCFCE7"];
+ Events [label="IncidentEventManager",fillcolor="#DCFCE7"];
+ Audit [label="AuditLogObserver",fillcolor="#DCFCE7"]; Notify [label="NotificationObserver",fillcolor="#DCFCE7"];
+ User -> Main [label="1. Submit title, type, content"];
+ Main -> Main [label="2. Validate fields"];
+ Main -> Factory [label="3. Select creator"];
+ Factory -> Creator [label="4. Return concrete creator"];
+ Creator -> Main [label="5. create_analyzer(): analyzer"];
+ Main -> Decorator [label="6. AuditDecorator(analyzer)"];
+ Main -> Context [label="7. AnalysisContext(audited_analyzer)"];
+ Main -> Context [label="8. run(content)"];
+ Context -> Decorator [label="9. analyze(content)"];
+ Decorator -> Analyzer [label="10. Delegate analyze()"];
+ Analyzer -> Decorator [label="11. AnalysisResult(score, level, reasons)"];
+ Decorator -> Decorator [label="12. Log result and execution time"];
+ Decorator -> Context [label="13. Original AnalysisResult"];
+ Context -> Main [label="14. AnalysisResult"];
+ Main -> DB [label="15. Create Incident; add/commit/refresh"];
+ DB -> Main [label="16. Saved incident"];
+ Main -> Events [label="17. publish_incident_event(Incident Created)"];
+ Events -> Audit [label="18. update(event)"];
+ Audit -> DB [label="19. Save AuditLog and commit"];
+ Events -> Notify [label="20. update(event)"];
+ Notify -> Notify [label="21. Write notification to application log"];
+ Main -> Main [label="22. Render result.html"];
+ Note [shape=note,style="filled",fillcolor="#FFF7ED",label="Strategy is integrated: AnalysisContext executes the decorated analyzer in /report."];
+ Context -> Note [style=dashed,arrowhead=none];
+}

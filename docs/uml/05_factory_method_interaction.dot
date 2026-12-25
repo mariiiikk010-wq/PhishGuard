@@ -1,0 +1,16 @@
+
+digraph G {
+ graph [rankdir=TB,bgcolor="white",pad="0.35",nodesep="0.4",ranksep="0.5",splines=polyline,fontname="Arial",label="Factory Method — Analyzer Creation",labelloc=t,fontsize=20];
+ node [shape=box,style="rounded,filled",fontname="Arial",fontsize=10,margin="0.15,0.1",color="#64748B"];
+ edge [fontname="Arial",fontsize=9,color="#334155",arrowsize=0.75];
+ Main [label="FastAPI /report\nreport_type",fillcolor="#DBEAFE"];
+ Select [label="get_analyzer_creator(report_type)",fillcolor="#FEF3C7"];
+ EC [label="EmailAnalyzerCreator\ncreate_analyzer()",fillcolor="#FEF3C7"];
+ UC [label="UrlAnalyzerCreator\ncreate_analyzer()",fillcolor="#FEF3C7"];
+ Email [label="EmailAnalyzer",fillcolor="#E0F2FE"]; URL [label="UrlAnalyzer",fillcolor="#E0F2FE"];
+ Invalid [label="Unsupported type\nValueError",fillcolor="#FEE2E2",color="#DC2626"];
+ Main -> Select [label="1. request creator"];
+ Select -> EC [label="email"]; Select -> UC [label="url"]; Select -> Invalid [label="unsupported type",color="#DC2626"];
+ EC -> Email [label="2. instantiate"]; UC -> URL [label="2. instantiate"];
+ Email -> Main [style=dashed,label="3. return analyzer"]; URL -> Main [style=dashed,label="3. return analyzer"];
+}

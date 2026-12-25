@@ -1,0 +1,17 @@
+stateDiagram-v2
+[*] --> New
+New --> UnderReview: move_to("Under Review")
+UnderReview --> New: move_to("New")
+UnderReview --> Resolved: move_to("Resolved")
+Resolved --> [*]
+
+note right of New
+  Other transitions are rejected
+  with ValueError
+end note
+
+note right of Resolved
+  Further status changes
+  are rejected
+end note
+
