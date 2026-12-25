@@ -54,6 +54,10 @@ from app.services.email_verification_service import (
     verify_email_token
 )
 
+# Security hardening
+
+from app.security.request_limits import RequestSizeLimitMiddleware
+from app.security.text_checks import has_control_chars
 
 # --------------------------------------------------
 # Application setup
@@ -129,6 +133,8 @@ async def add_security_headers(request: Request, call_next):
     )
 
     return response
+
+app.add_middleware(RequestSizeLimitMiddleware)
 
 # --------------------------------------------------
 # Helper functions
@@ -683,7 +689,14 @@ async def submit_report(
             status_code=400,
             detail="Invalid report type."
         )
+    
+    if has_control_chars(title) or has_control_chars(content):
+        raise HTTPException(
+            status_code=400,
+            detail="Title and content must not contain control characters."
+        )
 
+   
     # Factory Method Pattern
     creator = get_analyzer_creator(report_type)
     analyzer = creator.create_analyzer()
