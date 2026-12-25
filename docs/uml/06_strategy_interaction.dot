@@ -1,0 +1,24 @@
+digraph G {
+ graph [rankdir=TB,bgcolor="white",pad="0.35",nodesep="0.38",ranksep="0.45",splines=polyline,fontname="Arial",label="Strategy Pattern — Integrated in /report",labelloc=t,fontsize=20];
+ node [shape=box,style="rounded,filled",fontname="Arial",fontsize=10,margin="0.15,0.1",color="#64748B"];
+ edge [fontname="Arial",fontsize=9,color="#334155",arrowsize=0.75];
+ Main [label="FastAPI /report",fillcolor="#DBEAFE"];
+ Context [label="AnalysisContext\nrun(content)\nset_analyzer(analyzer)",fillcolor="#FEF3C7"];
+ Decorator [label="AuditDecorator\nimplements BaseAnalyzer\nlogging + timing",fillcolor="#FCE7F3"];
+ Base [label="BaseAnalyzer\nabstract interface",fillcolor="#E0F2FE"];
+ Email [label="EmailAnalyzer\nanalyze(content)",fillcolor="#EFF6FF"];
+ URL [label="UrlAnalyzer\nanalyze(content)",fillcolor="#EFF6FF"];
+ Result [label="AnalysisResult\nscore, level, reasons",fillcolor="#DCFCE7"];
+ Main -> Context [label="1. AnalysisContext(audited_analyzer); run(content)"];
+ Context -> Decorator [label="2. delegate analyze(content)"];
+ Decorator -> Base [label="3. wraps / implements"];
+ Base -> Email [arrowhead=empty,label="implemented by"];
+ Base -> URL [arrowhead=empty];
+ Email -> Result [label="returns result"];
+ URL -> Result [label="returns result"];
+ Result -> Decorator [style=dashed,label="AnalysisResult"];
+ Decorator -> Context [style=dashed,label="original result"];
+ Context -> Main [style=dashed,label="result returned"];
+ Note [shape=note,style=filled,fillcolor="#FFF7ED",label="Integrated workflow: Factory Method selects the analyzer; Decorator wraps it; Strategy (AnalysisContext) executes it in /report."];
+ Context -> Note [style=dashed,arrowhead=none];
+}

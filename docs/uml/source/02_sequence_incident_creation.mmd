@@ -1,0 +1,38 @@
+sequenceDiagram
+actor User
+participant Main as FastAPI /report
+participant Factory as get_analyzer_creator()
+participant Creator as EmailAnalyzerCreator or UrlAnalyzerCreator
+participant Context as AnalysisContext (Strategy)
+participant Decorator as AuditDecorator
+participant Analyzer as EmailAnalyzer or UrlAnalyzer
+participant DB as Database
+participant Events as IncidentEventManager
+participant Audit as AuditLogObserver
+participant Notify as NotificationObserver
+
+User->>Main: Submit title, report type and content
+Main->>Main: Validate title, content and report type
+Main->>Factory: get_analyzer_creator(report_type)
+Factory-->>Main: Concrete creator
+Main->>Creator: create_analyzer()
+Creator-->>Main: Analyzer instance
+Main->>Decorator: AuditDecorator(analyzer)
+Main->>Context: AnalysisContext(audited_analyzer)
+Main->>Context: run(content)
+Context->>Decorator: analyze(content)
+Decorator->>Analyzer: analyze(content)
+Analyzer-->>Decorator: AnalysisResult(score, level, reasons)
+Decorator->>Decorator: Log analyzer, score, level and execution time
+Decorator-->>Context: Original AnalysisResult
+Context-->>Main: AnalysisResult
+Main->>DB: Create and store Incident
+DB-->>Main: Saved incident
+Main->>Events: publish_incident_event(Incident Created)
+Events->>Audit: update(event)
+Audit->>DB: Add AuditLog and commit
+Events->>Notify: update(event)
+Notify->>Notify: Write notification to application log
+Main-->>User: Render result.html
+
+Note over Main,Context: Strategy is integrated: AnalysisContext executes the decorated analyzer in /report.

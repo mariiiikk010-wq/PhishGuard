@@ -1,11 +1,15 @@
-
+﻿import logging
 import pytest
-import logging
 from unittest.mock import Mock
+
 from app.analysis.base import AnalysisResult, BaseAnalyzer
 from app.analysis.email_analyzer import EmailAnalyzer
 from app.analysis.url_analyzer import UrlAnalyzer
-from app.analysis.risk_scorer import AnalysisContext, build_result, score_to_level
+from app.analysis.risk_scorer import (
+    AnalysisContext,
+    build_result,
+    score_to_level,
+)
 from app.patterns.analyzer_factory import (
     get_analyzer_creator,
     EmailAnalyzerCreator,
@@ -60,8 +64,13 @@ def test_email_phishing_english():
 
 
 def test_email_phishing_russian():
+    result = EmailAnalyzer().analyze("Срочно подтвердите пароль")
+    assert result.level == "High"
+
+
+def test_email_phishing_urgent_credentials():
     result = EmailAnalyzer().analyze(
-        "Срочно подтвердите пароль"
+        "Urgent! Please confirm your password immediately."
     )
     assert result.level == "High"
 
@@ -98,8 +107,17 @@ def test_url_malformed_does_not_crash():
     assert isinstance(result, AnalysisResult)
 
 
-
 def test_strategy_can_be_switched():
+    context = AnalysisContext(EmailAnalyzer())
+
+    assert isinstance(context.run("hello"), AnalysisResult)
+
+    context.set_analyzer(UrlAnalyzer())
+
+    assert context.run("https://www.google.com").level == "Low"
+
+
+def test_strategy_switches_and_calls_selected_analyzer():
     email_analyzer = Mock(spec=BaseAnalyzer)
     email_analyzer.analyze.return_value = build_result(
         10, ["Email test"]
@@ -138,22 +156,31 @@ def test_factory_method_creates_correct_analyzers():
     assert isinstance(url_creator.create_analyzer(), UrlAnalyzer)
 
 
+def test_factory_method_rejects_unsupported_report_type():
+    with pytest.raises(ValueError, match="Unsupported report type"):
+        get_analyzer_creator("unknown")
+
+
 def test_audit_decorator_logs_analysis_details(caplog, monkeypatch):
     analyzer = EmailAnalyzer()
+    content = "Hello, have a nice day."
+
+    expected_result = analyzer.analyze(content)
+    analyzer.analyze = Mock(return_value=expected_result)
+
     decorated_analyzer = AuditDecorator(analyzer)
 
     times = iter([10.0, 10.25])
     monkeypatch.setattr(
         "app.patterns.audit_decorator.time.perf_counter",
-        lambda: next(times)
+        lambda: next(times),
     )
-
-    content = "Hello, have a nice day."
 
     with caplog.at_level(logging.INFO):
         result = decorated_analyzer.analyze(content)
 
-    assert result == analyzer.analyze(content)
+    assert result == expected_result
+    analyzer.analyze.assert_called_once_with(content)
     assert "Analysis completed" in caplog.text
     assert "Analyzer: EmailAnalyzer" in caplog.text
     assert f"Score: {result.score}" in caplog.text

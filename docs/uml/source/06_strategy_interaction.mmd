@@ -1,0 +1,24 @@
+sequenceDiagram
+participant Main as FastAPI /report
+participant Context as AnalysisContext (Strategy)
+participant Decorator as AuditDecorator
+participant Analyzer as Selected BaseAnalyzer
+participant Email as EmailAnalyzer
+participant Url as UrlAnalyzer
+
+Main->>Context: AnalysisContext(audited_analyzer)
+Main->>Context: run(content)
+Context->>Decorator: analyze(content)
+Decorator->>Analyzer: analyze(content)
+alt EmailAnalyzer selected by Factory Method
+  Analyzer->>Email: analyze(content)
+  Email-->>Decorator: AnalysisResult
+else UrlAnalyzer selected by Factory Method
+  Analyzer->>Url: analyze(content)
+  Url-->>Decorator: AnalysisResult
+end
+Decorator->>Decorator: Log result and execution time
+Decorator-->>Context: Original AnalysisResult
+Context-->>Main: AnalysisResult
+
+Note over Main,Url: Strategy is integrated in /report. Factory Method selects the concrete analyzer; Decorator wraps it; AnalysisContext executes it through BaseAnalyzer.
