@@ -54,7 +54,6 @@ def test_report_requires_login(client, get_token):
     assert response.headers["location"] == "/login"
 
 
-@pytest.mark.xfail(reason="No control-character check yet", strict=False)
 def test_null_byte_in_content_is_rejected(logged_in_client, get_token):
     response = submit_report(logged_in_client, get_token(), content="abc\x00def")
     assert response.status_code in (400, 422)
