@@ -1,6 +1,7 @@
 
 import pytest
-
+import logging
+from unittest.mock import Mock
 from app.analysis.base import AnalysisResult, BaseAnalyzer
 from app.analysis.email_analyzer import EmailAnalyzer
 from app.analysis.url_analyzer import UrlAnalyzer
@@ -97,12 +98,33 @@ def test_url_malformed_does_not_crash():
     assert isinstance(result, AnalysisResult)
 
 
-def test_strategy_can_be_switched():
-    context = AnalysisContext(EmailAnalyzer())
-    assert isinstance(context.run("hello"), AnalysisResult)
 
-    context.set_analyzer(UrlAnalyzer())
-    assert context.run("https://www.google.com").level == "Low"
+def test_strategy_can_be_switched():
+    email_analyzer = Mock(spec=BaseAnalyzer)
+    email_analyzer.analyze.return_value = build_result(
+        10, ["Email test"]
+    )
+
+    url_analyzer = Mock(spec=BaseAnalyzer)
+    url_analyzer.analyze.return_value = build_result(
+        80, ["URL test"]
+    )
+
+    context = AnalysisContext(email_analyzer)
+
+    email_result = context.run("test email")
+
+    assert email_result.level == "Low"
+    email_analyzer.analyze.assert_called_once_with("test email")
+    url_analyzer.analyze.assert_not_called()
+
+    context.set_analyzer(url_analyzer)
+
+    url_result = context.run("test url")
+
+    assert url_result.level == "Critical"
+    url_analyzer.analyze.assert_called_once_with("test url")
+    email_analyzer.analyze.assert_called_once()
 
 
 def test_factory_method_creates_correct_analyzers():
@@ -116,12 +138,42 @@ def test_factory_method_creates_correct_analyzers():
     assert isinstance(url_creator.create_analyzer(), UrlAnalyzer)
 
 
-def test_audit_decorator_preserves_analysis_result():
+def test_audit_decorator_logs_analysis_details(caplog, monkeypatch):
     analyzer = EmailAnalyzer()
     decorated_analyzer = AuditDecorator(analyzer)
 
-    content = "Hello, have a nice day."
-    original_result = analyzer.analyze(content)
-    decorated_result = decorated_analyzer.analyze(content)
+    times = iter([10.0, 10.25])
+    monkeypatch.setattr(
+        "app.patterns.audit_decorator.time.perf_counter",
+        lambda: next(times)
+    )
 
-    assert decorated_result == original_result
+    content = "Hello, have a nice day."
+
+    with caplog.at_level(logging.INFO):
+        result = decorated_analyzer.analyze(content)
+
+    assert result == analyzer.analyze(content)
+    assert "Analysis completed" in caplog.text
+    assert "Analyzer: EmailAnalyzer" in caplog.text
+    assert f"Score: {result.score}" in caplog.text
+    assert f"Level: {result.level}" in caplog.text
+    assert "Time: 0.2500 seconds" in caplog.text
+
+
+def test_audit_decorator_logs_and_reraises_exception(caplog, monkeypatch):
+    analyzer = EmailAnalyzer()
+
+    def failing_analyze(content):
+        raise RuntimeError("Analysis failed")
+
+    monkeypatch.setattr(analyzer, "analyze", failing_analyze)
+
+    decorated_analyzer = AuditDecorator(analyzer)
+
+    with caplog.at_level(logging.ERROR):
+        with pytest.raises(RuntimeError, match="Analysis failed"):
+            decorated_analyzer.analyze("test content")
+
+    assert "Analysis failed" in caplog.text
+    assert "Analyzer: EmailAnalyzer" in caplog.text
