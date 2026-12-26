@@ -5,6 +5,7 @@ PhishGuard is a FastAPI web application for submitting suspicious email content 
 **Live Demo:** https://phishguard-4e7j.onrender.com
 **Project Presentation (Google Drive)**(https://drive.google.com/file/d/1FPrlX_LYZqYfGSn6qYDFuwKXLEzwnPrv/view?usp=sharing)
 **Project Report (PDF)**(https://drive.google.com/file/d/1xXCS1bI7XdLiGTVh_pMyPqyQj-Ldg8Vq/view?usp=sharing)
+**Video** https://youtu.be/gcBv7l1guw4?si=JkzARDoojNu9OvC5
 ## Main features
 
 - Submit suspicious email content or a URL for analysis.
